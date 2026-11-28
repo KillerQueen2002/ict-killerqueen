@@ -2,6 +2,24 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 15.0 — 2026-11-28
+
+- Detection now waits for the bar to close. On a live bar the script ran on every tick, so FVGs
+  showed up before the third candle closed (and could vanish if price filled the gap before the
+  close), and sweep tags, MSS, CISD, BB and checklist ticks appeared on a wick touch mid-bar.
+  All detection now reads `cf_open/cf_high/cf_low/cf_close`, which are `na` until
+  `barstate.isconfirmed`. Pine rolls back everything done on an open bar, so the real
+  calculation happens once, at the close. The chart and checklist now match the strategy and the
+  alerts, which already ran on bar close.
+- Real prices are kept where they have to be: ATH and SMT (`request.security`), the pts ruler
+  that follows live price, the `MDL ENTRY` plot, the live display filters (`vf_near`,
+  `vf_near_box`), `al_msg`, and the chain helpers `bull/bear/find_cisd_chain/find_bb_chain`.
+  Those helpers read history inside a conditionally called function, where Pine does not keep a
+  user variable's history. They only run from `handle_sweep`, which already waits for the close.
+- History is unchanged: before and after on MNQ1! 1m both give 61 labels, 101 lines and 35 boxes,
+  with no difference. Trade-off: running levels such as Daily H/L current trail by at most one
+  bar.
+
 ## 13.0 — 2026-11-28
 
 Three more day/week boundary fixes found while auditing holiday sessions:
