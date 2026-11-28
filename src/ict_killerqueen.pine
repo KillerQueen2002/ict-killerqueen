@@ -413,6 +413,28 @@ if session_cleanup_trigger and not asian_just_ended
     asian_active := false
 
 if asian_session and not asian_active
+    // Phiên trước chưa được dọn (ngày lễ CME gộp phiên ⇒ 18:00 ET không có mốc ngày mới,
+    // còn mốc 00:00 lại bị loại trừ bởi asian_just_ended) ⇒ dọn tại đây, nếu không cờ
+    // swept của phiên trước kẹt lại và AH/AL mới không bao giờ báo sweep (gặp 27/11/2026).
+    if asian_done
+        if not asian_h_swept
+            liq_adopt(asian_high, asian_h_bar, true, 1)
+        if not asian_l_swept
+            liq_adopt(asian_low, asian_l_bar, false, 1)
+        if not na(asian_h_line)
+            line.delete(asian_h_line)
+            asian_h_line := na
+        if not na(asian_l_line)
+            line.delete(asian_l_line)
+            asian_l_line := na
+        if not na(asian_h_label)
+            label.delete(asian_h_label)
+            asian_h_label := na
+        if not na(asian_l_label)
+            label.delete(asian_l_label)
+            asian_l_label := na
+        asian_h_swept := false
+        asian_l_swept := false
     asian_high := high
     asian_low := low
     asian_h_bar := bar_index
