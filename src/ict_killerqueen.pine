@@ -1,0 +1,3299 @@
+//@version=6
+indicator('ICT all for one', overlay = true, max_boxes_count = 500, max_lines_count = 500, max_labels_count = 500)
+
+// ══════════════════════════════════════════
+// CÀI ĐẶT
+// ══════════════════════════════════════════
+ext = input.int(50, 'Extend sang phải (gap)', minval = 1, maxval = 500, group = 'Cài đặt')
+auto_ext = input.bool(false, 'Tự động extend đến khi bị fill', group = 'Cài đặt')
+show_ce = input.bool(true, 'Hiển thị CE', group = 'Cài đặt')
+min_gap = input.float(10.0, 'Kích thước gap tối thiểu (point/pip)', minval = 1, group = 'Cài đặt')
+pivot_lb = input.int(30, 'Look back ITH/ITL (nến)', minval = 1, maxval = 100, group = 'Cài đặt')
+show_swept = input.bool(true, 'Hiển thị line đã bị sweep', group = 'Cài đặt')
+int cisd_ext = 20   // ẩn khỏi Settings 31/7 — cố định 20 nến
+
+fvg_bull_col = input.color(color.new(#4CAF50, 75), 'Màu FVG tăng', group = 'Màu sắc')
+fvg_bear_col = input.color(color.new(#F23645, 75), 'Màu FVG giảm', group = 'Màu sắc')
+ifvg_col = input.color(color.new(#7E57C2, 75), 'Màu IFVG', group = 'Màu sắc')
+bsl_col = input.color(#2962FF, 'Màu BSL', group = 'Màu sắc')
+ssl_col = input.color(#F23645, 'Màu SSL', group = 'Màu sắc')
+cisd_col = input.color(#F23645, 'Màu CISD', group = 'Màu sắc')
+bb_col = input.color(color.new(#FF9800, 0), 'Màu BB', group = 'Màu sắc')
+
+// Thêm vào phần CÀI ĐẶT, sau dòng cisd_ext
+show_asian   = input.bool(true, 'Hiển thị Asian Session',  group = 'Killzone')
+show_london  = input.bool(true, 'Hiển thị London Session', group = 'Killzone')
+show_ny_am   = input.bool(true, 'Hiển thị NY AM Session',  group = 'Killzone')
+show_ny_lu   = input.bool(true, 'Hiển thị NY LU Session',  group = 'Killzone')
+asian_col    = input.color(#2962FF, 'Màu Asian',           group = 'Killzone')
+london_col   = input.color(#F23645, 'Màu London',          group = 'Killzone')
+ny_am_col    = input.color(#089981, 'Màu NY AM',           group = 'Killzone')
+ny_lu_col    = input.color(#FDD835, 'Màu NY LU',           group = 'Killzone')
+
+// ══════════════════════════════════════════
+// SMT SETTINGS
+// ══════════════════════════════════════════
+smt_enabled = input.bool(true, 'Hiển thị SMT', group = 'SMT')
+smt_symbol2 = input.symbol('NQ1!', 'Instrument 2', group = 'SMT')
+smt_lb = input.int(10, 'Pivot lookback SMT', group = 'SMT', minval = 1, maxval = 50)
+int mss_lb = 5      // ẩn khỏi Settings 31/7 — cố định 5 nến
+
+// Kiểu line dùng chung cho NWOG / NDOG / ATH
+ln_style(string s) =>
+    s == 'Nét đứt' ? line.style_dashed : s == 'Nét chấm' ? line.style_dotted : line.style_solid
+
+nwog_enabled = input.bool(true, 'Hiển thị NWOG', group = 'NWOG')
+nwog_style   = input.string('Nét liền', 'Kiểu line NWOG', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'NWOG', tooltip = 'Đổi kiểu vẽ của hai đường High và Low. Riêng đường CE (đường giữa) luôn là nét đứt mảnh, không đổi được.')
+nwog_ls      = ln_style(nwog_style)
+// 5 ô tick chọn từng NWOG (9/8/2026). Script vốn chỉ giữ tối đa 5 NWOG gần nhất
+// nên 5 ô là phủ hết. Bỏ tick chỉ GIẤU (line/label vẫn còn trong mảng, không đụng
+// logic nào).
+// 🔴 Tên ô ĐẶT THEO VỊ TRÍ TƯƠNG ĐỐI ('tuần này' … '4 tuần trước') chứ không ghi ngày:
+// Pine bắt title phải là hằng số biết trước lúc BIÊN DỊCH, mà ngày của NWOG chỉ có lúc
+// script CHẠY trên dữ liệu → không thể nhét ngày vào tên ô (đã thử compile, lỗi sai kiểu).
+// Cách gọi tương đối luôn đúng, tự "cập nhật" theo nghĩa: sang tuần mới thì cái đang là
+// 'tuần này' trở thành 'tuần trước' — không cần sửa gì.
+nwog_s1 = input.bool(true, 'NWOG tuần này', group = 'NWOG', tooltip = 'Chọn từng tuần muốn thấy. Tên ô theo vị trí tương đối nên luôn đúng: sang tuần mới, cái đang là "tuần này" tự thành "tuần trước". Script giữ tối đa 5 NWOG, cũ hơn thì xoá hẳn. Bỏ tick chỉ giấu đi cho đỡ rối — không xoá và không ảnh hưởng tính toán. Ngày cụ thể xem trên nhãn ngay cạnh đường (vd "NWOG High 2 Aug").')
+nwog_s2 = input.bool(true, 'NWOG tuần trước', group = 'NWOG')
+nwog_s3 = input.bool(true, 'NWOG 2 tuần trước', group = 'NWOG')
+nwog_s4 = input.bool(true, 'NWOG 3 tuần trước', group = 'NWOG')
+nwog_s5 = input.bool(true, 'NWOG 4 tuần trước', group = 'NWOG')
+ath_enabled = input.bool(true, 'Hiển thị ATH', group = 'ATH')
+ath_col     = input.color(color.new(#000000, 0), 'Màu ATH', group = 'ATH')
+ath_style   = input.string('Nét đứt', 'Kiểu line ATH', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'ATH')
+ath_ls      = ln_style(ath_style)
+
+// ══════════════════════════════════════════
+// ĐƠN VỊ GIÁ — point (futures/index) hoặc pip (forex)
+// min_gap và PTS bracket tính theo đơn vị này để indi chạy đúng
+// trên cả MNQ (point) lẫn EU/GU (pip = mintick*10, đúng cho cả cặp JPY).
+// KHÔNG phải input → không xê dịch id in_N.
+// ══════════════════════════════════════════
+float px_unit = syminfo.type == 'forex' ? syminfo.mintick * 10 : 1.0
+string px_unit_txt = syminfo.type == 'forex' ? ' pips' : ' pts'
+
+// ══════════════════════════════════════════
+// HELPERS
+// ══════════════════════════════════════════
+bull(i) =>
+    close[i] > open[i]
+bear(i) =>
+    close[i] < open[i]
+bold_day(int d) =>
+    d == 1 ? '𝟏' : d == 2 ? '𝟐' : d == 3 ? '𝟑' : d == 4 ? '𝟒' : d == 5 ? '𝟓' : d == 6 ? '𝟔' : d == 7 ? '𝟕' : d == 8 ? '𝟖' : d == 9 ? '𝟗' : d == 10 ? '𝟏𝟎' : d == 11 ? '𝟏𝟏' : d == 12 ? '𝟏𝟐' : d == 13 ? '𝟏𝟑' : d == 14 ? '𝟏𝟒' : d == 15 ? '𝟏𝟓' : d == 16 ? '𝟏𝟔' : d == 17 ? '𝟏𝟕' : d == 18 ? '𝟏𝟖' : d == 19 ? '𝟏𝟗' : d == 20 ? '𝟐𝟎' : d == 21 ? '𝟐𝟏' : d == 22 ? '𝟐𝟐' : d == 23 ? '𝟐𝟑' : d == 24 ? '𝟐𝟒' : d == 25 ? '𝟐𝟓' : d == 26 ? '𝟐𝟔' : d == 27 ? '𝟐𝟕' : d == 28 ? '𝟐𝟖' : d == 29 ? '𝟐𝟗' : d == 30 ? '𝟑𝟎' : '𝟑𝟏'
+bold_month(int m) =>
+    m == 1 ? '𝑱𝒂𝒏' : m == 2 ? '𝑭𝒆𝒃' : m == 3 ? '𝑴𝒂𝒓' : m == 4 ? '𝑨𝒑𝒓' : m == 5 ? '𝑴𝒂𝒚' : m == 6 ? '𝑱𝒖𝒏' : m == 7 ? '𝑱𝒖𝒍' : m == 8 ? '𝑨𝒖𝒈' : m == 9 ? '𝑺𝒆𝒑' : m == 10 ? '𝑶𝒄𝒕' : m == 11 ? '𝑵𝒐𝒗' : '𝑫𝒆𝒄'
+
+
+// ══════════════════════════════════════════
+// FIND CISD CHAIN
+// ══════════════════════════════════════════
+find_cisd_chain(is_bsl) =>
+    float o_lvl = 0.0
+    int s_bar = bar_index
+    float inv_lvl = is_bsl ? high[0] : low[0]
+    bool valid = false
+    if is_bsl ? bull(0) : bear(0)
+        int start = 0
+        for j = 1 to 10 by 1
+            if is_bsl ? bull(j) : bear(j)
+                start := j
+                start
+            else
+                break
+        o_lvl := open[start]
+        s_bar := bar_index - start
+        valid := true
+        valid
+    else
+        if is_bsl ? bull(1) : bear(1)
+            int start = 1
+            for j = 2 to 10 by 1
+                if is_bsl ? bull(j) : bear(j)
+                    start := j
+                    start
+                else
+                    break
+            o_lvl := open[start]
+            s_bar := bar_index - start
+            valid := true
+            valid
+    [o_lvl, s_bar, inv_lvl, valid]
+
+// ══════════════════════════════════════════
+// FIND BB CHAIN
+// BSL sweep → tìm chuỗi đỏ đầu tiên → low chuỗi = -BB
+// SSL sweep → tìm chuỗi xanh đầu tiên → high chuỗi = +BB
+// ══════════════════════════════════════════
+find_bb_chain(bool is_bsl) =>
+    float lvl = na
+    int s_bar = bar_index
+    float inv = is_bsl ? high[0] : low[0]
+    bool valid = false
+
+    int skip = 0
+    for j = 0 to 10 by 1
+        if is_bsl ? bear(j) : bull(j)
+            skip := j
+            skip
+        else
+            break
+    int skip2 = skip
+    for j = skip + 1 to skip + 10 by 1
+        if is_bsl ? bull(j) : bear(j)
+            skip2 := j
+            skip2
+        else
+            break
+
+    int search_start = skip2 + 1
+    if is_bsl ? bear(search_start) : bull(search_start)
+        float best_val = is_bsl ? low[search_start] : high[search_start]
+        int best_j = search_start
+        for j = search_start + 1 to search_start + 10 by 1
+            if is_bsl ? bear(j) : bull(j)
+                if is_bsl ? low[j] < best_val : high[j] > best_val
+                    best_val := is_bsl ? low[j] : high[j]
+                    best_j := j
+                    best_j
+            else
+                break
+        lvl := best_val
+        s_bar := bar_index - best_j
+        valid := true
+        valid
+
+    [lvl, s_bar, inv, valid]
+
+// ══════════════════════════════════════════
+// ITH / ITL MARKERS
+// ══════════════════════════════════════════
+ith = ta.pivothigh(high, pivot_lb, pivot_lb)
+itl = ta.pivotlow(low, pivot_lb, pivot_lb)
+
+// Swing nội bộ ngắn hạn cho MSS (nhận diện ITH/ITL gần nhất)
+mss_ph = ta.pivothigh(high, mss_lb, mss_lb)
+mss_pl = ta.pivotlow(low, mss_lb, mss_lb)
+
+plotshape(not na(ith), title = 'ITH', location = location.abovebar, style = shape.triangledown, color = #F23645, size = size.tiny, offset = -pivot_lb)
+plotshape(not na(itl), title = 'ITL', location = location.belowbar, style = shape.triangleup, color = #4CAF50, size = size.tiny, offset = -pivot_lb)
+
+// ══════════════════════════════════════════
+// CISD STATE
+// Pending tách riêng theo hướng (bull/bear) để 1 sweep không liên quan
+// không xóa mất candidate đang chờ của hướng khác
+// ══════════════════════════════════════════
+var bool cisd_bull_active = false
+var float cisd_bull_open_lvl = na
+var int cisd_bull_s_bar = na
+var float cisd_bull_sweep_lvl = na
+
+var bool cisd_bear_active = false
+var float cisd_bear_open_lvl = na
+var int cisd_bear_s_bar = na
+var float cisd_bear_sweep_lvl = na
+
+var array<line> cisd_lines = array.new<line>()
+var array<label> cisd_labels = array.new<label>()
+var array<float> cisd_inv_levels = array.new<float>()
+var array<bool> cisd_is_bulls = array.new<bool>()
+var array<int> cisd_born_bars = array.new<int>()
+
+// ══════════════════════════════════════════
+// BB STATE — y hệt CISD
+// ══════════════════════════════════════════
+var bool bb_bull_active = false
+var float bb_bull_open_lvl = na
+var int bb_bull_s_bar = na
+var float bb_bull_sweep_lvl = na
+
+var bool bb_bear_active = false
+var float bb_bear_open_lvl = na
+var int bb_bear_s_bar = na
+var float bb_bear_sweep_lvl = na
+
+var array<line> bb_lines = array.new<line>()
+var array<label> bb_labels = array.new<label>()
+var array<float> bb_inv_levels = array.new<float>()
+var array<bool> bb_is_bulls = array.new<bool>()
+var array<int> bb_born_bars = array.new<int>()
+
+// ══════════════════════════════════════════
+// RANGE STATE
+// ══════════════════════════════════════════
+var float range_high = na
+var float range_low = na
+var float range_target = na
+var bool range_bull = false
+var bool range_active = false
+var int range_start_bar = na
+
+// ══════════════════════════════════════════
+// PTS BRACKET STATE
+// ══════════════════════════════════════════
+var float sweep_ref_price = na
+
+var line pts_line_r = na
+
+var label pts_label = na
+
+var bool sweep_ref_locked = false
+
+// ══════════════════════════════════════════
+// CHECKLIST STATE
+// ══════════════════════════════════════════
+var array<string> cl_texts = array.new<string>()
+var array<color> cl_colors = array.new<color>()
+var array<int> cl_pda_type = array.new<int>()
+var array<int> cl_pda_index = array.new<int>()
+var bool cl_active = false
+// 2022 Model: tên model giữ trên checklist tới khi sweep mới + CISD mới NGƯỢC HƯỚNG xác nhận
+// (khai báo sớm vì block CISD confirm dùng để xóa; nhận diện nằm sau SYNC CHECKLIST)
+var bool m22_ok = false
+var int  m22_sweep_bar = na
+var bool m22_is_bull = false
+
+// ══════════════════════════════════════════
+// SMT STATE
+// ══════════════════════════════════════════
+var array<line> smt_lines = array.new<line>()
+var array<label> smt_labels = array.new<label>()
+var array<float> smt_inv_levels = array.new<float>()
+var array<bool> smt_is_bulls = array.new<bool>()
+var array<float> smt_val1 = array.new<float>()
+var array<float> smt_val2 = array.new<float>()
+
+// ══════════════════════════════════════════
+// ATH STATE
+// ══════════════════════════════════════════
+var line ath_line = na
+var label ath_label = na
+var bool ath_swept = false
+
+// ══════════════════════════════════════════
+// LIQUIDITY STORAGE + ADOPT
+// (move lên đây 16/7 — trước ở BSL/SSL STORAGE ~570 — để các block session/Daily/
+//  Weekly cleanup phía dưới push được level bị xóa vào hệ liq)
+// ══════════════════════════════════════════
+var float pday_h = na
+var float pday_l = na
+var float pweek_h = na
+var float pweek_l = na
+// ATH lấy từ lịch sử khung THÁNG + NGÀY để mọi khung ra CÙNG một mức (5/8).
+// Trước đây ATH chỉ là running max của high trên số bar mà chart nạp được, nên
+// 1m (≈1,5 ngày data) ra 30073 trong khi 1h (data từ 8/6) ra 30975 — hai mức khác
+// nhau trên cùng một symbol. Dùng lookahead_off nên KHÔNG rò rỉ tương lai; phần
+// tháng/ngày hiện tại chưa đóng được bù bằng running max của chính khung đang chạy.
+f_run_max_high() =>
+    var float _m = na
+    _m := na(_m) ? high : math.max(_m, high)
+    _m
+
+float ath_mtf = request.security(syminfo.tickerid, 'M', f_run_max_high(), lookahead = barmerge.lookahead_off)
+float ath_dtf = request.security(syminfo.tickerid, 'D', f_run_max_high(), lookahead = barmerge.lookahead_off)
+
+var float ath_price = na
+float prev_ath_price = ath_price
+ath_price := math.max(nz(ath_price, high), math.max(high, math.max(nz(ath_mtf, high), nz(ath_dtf, high))))
+var array<line> liq_lines = array.new<line>()
+var array<label> liq_labels = array.new<label>()
+var array<float> liq_levels = array.new<float>()
+var array<bool> liq_is_bsl = array.new<bool>()
+var array<int> liq_sweep_count = array.new<int>()
+var array<bool> liq_is_above = array.new<bool>()
+// Mã NGUỒN của mỗi level liquidity (dùng cho ô tick "Nguồn sweep" nhóm alert PDA):
+// 0 = BSL/SSL thường (swing pivot) · 1 = Asian · 2 = London · 3 = NY AM
+// 4 = NY Lunch · 5 = Daily · 6 = Weekly · 7 = ATH.
+// 8/8/2026 — ĐỔI: level phiên/Daily/Weekly khi adopt về BSL/SSL sẽ mang mã 0 (thường),
+// KHÔNG còn giữ mã gốc như trước. Hết hạn = hết tính chất đặc biệt. Mã 1..7 giờ chỉ
+// thuộc về mốc ĐANG hiệu lực (phiên hôm nay · Daily/Weekly [old] · ATH), và các mốc đó
+// gán setup_sweep_src thẳng trong handler riêng chứ không đi qua mảng này.
+var array<int> liq_src = array.new<int>()
+// Nguồn sweep đã mở setup hiện tại — ghi tại MỌI điểm mở setup (cùng bảng mã trên)
+var int setup_sweep_src = 0
+
+// ADOPT (user yêu cầu 16/7): line phiên/Daily/Weekly bị XÓA (sang ngày/tuần mới)
+// hoặc phiên bị ẨN do setting → chuyển về BSL/SSL bình thường, sweep chain đầy đủ.
+// Chỉ nhận level CHƯA bị sweep; chống trùng level với liq đang có (mintick).
+liq_adopt(float _lvl, int _lvl_bar, bool _is_high, int _src) =>
+    if not na(_lvl)
+        // Trùng ATH → nhường line ATH (tránh line đôi + double sweep event khi vượt ATH)
+        bool _dup = not na(ath_price) and math.abs(_lvl - ath_price) < 0.25
+        if array.size(liq_levels) > 0
+            for _ai = 0 to array.size(liq_levels) - 1 by 1
+                if math.abs(array.get(liq_levels, _ai) - _lvl) < syminfo.mintick
+                    _dup := true
+                    break
+        if not _dup
+            // Pine cấm x1 xa hơn ~10000 bar so với bar hiện tại (lỗi RE trên m1 với
+            // Weekly [old] ~14k bar) → kẹp điểm neo; level vẫn đúng, line chỉ ngắn lại
+            int _x1 = na(_lvl_bar) ? bar_index : math.max(_lvl_bar, bar_index - 9500)
+            line _l = line.new(_x1, _lvl, bar_index, _lvl, color = _is_high ? bsl_col : ssl_col, width = 2, style = line.style_solid)
+            label _lb = label.new(bar_index, _lvl, _is_high ? '𝑩𝒖𝒚𝑺𝒊𝒅𝒆 𝑳𝒊𝒒𝒖𝒊𝒅𝒊𝒕𝒚' : '𝑺𝒆𝒍𝒍𝑺𝒊𝒅𝒆 𝑳𝒊𝒒𝒖𝒊𝒅𝒊𝒕𝒚', color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = _is_high ? label.style_label_lower_left : label.style_label_upper_left, size = size.normal)
+            array.push(liq_lines, _l)
+            array.push(liq_labels, _lb)
+            array.push(liq_levels, _lvl)
+            array.push(liq_is_bsl, _is_high)
+            array.push(liq_sweep_count, 0)
+            array.push(liq_is_above, false)
+            // Ghi nguồn 0 = "BSL/SSL thường" (8/8/2026, ĐỔI so với 21/7): mức đã hết hạn
+            // là liquidity thường hoàn toàn — nhờ vậy bộ lọc hiển thị dọn được nó, và ô
+            // tick "Sweep: Asian/London/…" chỉ còn khớp mốc đang hiệu lực. Tham số _src
+            // giữ lại để mỗi lời gọi tự nói rõ nó đến từ đâu (và để mở đường cho luật
+            // theo TUỔI sau này: quá N ngày mới rơi về 0).
+            array.push(liq_src, 0)
+
+// ══════════════════════════════════════════
+// SESSION DETECTION
+// ══════════════════════════════════════════
+asian_session = not na(time('1', '2000-0000:1234567', 'America/New_York'))
+london_session = not na(time('1', '0200-0500:1234567', 'America/New_York'))
+ny_am_session = not na(time('1', '0930-1130:1234567', 'America/New_York'))
+ny_lu_session = not na(time('1', '1130-1330:1234567', 'America/New_York'))
+ny_hour = hour(time, 'America/New_York')
+is_new_day = ta.change(time('D')) != 0 and (ny_hour >= 17 or ny_hour < 1)
+ny_date_key = year(time, 'America/New_York') * 10000 + month(time, 'America/New_York') * 100 + dayofmonth(time, 'America/New_York')
+is_new_calendar_day = ta.change(ny_date_key) != 0
+session_cleanup_trigger = is_new_day or is_new_calendar_day
+is_new_week = dayofweek == dayofweek.sunday and ta.change(time('D')) != 0
+
+// ══════════════════════════════════════════
+// ASIAN SESSION
+// ══════════════════════════════════════════
+var float asian_high = na
+var float asian_low = na
+var bool asian_active = false
+var bool asian_done = false
+var int asian_h_bar = na
+var int asian_l_bar = na
+var line asian_h_line = na
+var line asian_l_line = na
+var label asian_h_label = na
+var label asian_l_label = na
+var bool asian_h_swept = false
+var bool asian_l_swept = false
+
+// Đánh dấu "Asian vừa kết thúc đúng trong bar này" — tính TRƯỚC khi
+// session_cleanup_trigger chạy, dựa trên state asian_active/asian_done còn
+// nguyên từ bar trước. Dùng để loại trừ đúng bar này khỏi cleanup, tránh
+// race condition khi Asian kết thúc (00:00 ET) trùng đúng lúc
+// is_new_calendar_day fire (cũng 00:00 ET theo giờ NY) — nếu không loại trừ,
+// line vừa vẽ xong sẽ bị cleanup xóa ngay trong cùng bar.
+asian_just_ended = not asian_session and asian_active and not asian_done
+
+if session_cleanup_trigger and not asian_just_ended
+    // Sang ngày mới: level chưa sweep → chuyển về liquidity bình thường trước khi xóa
+    if asian_done
+        if not asian_h_swept
+            liq_adopt(asian_high, asian_h_bar, true, 1)
+        if not asian_l_swept
+            liq_adopt(asian_low, asian_l_bar, false, 1)
+    if not na(asian_h_line)
+        line.delete(asian_h_line)
+        asian_h_line := na
+        asian_h_line
+    if not na(asian_l_line)
+        line.delete(asian_l_line)
+        asian_l_line := na
+        asian_l_line
+    if not na(asian_h_label)
+        label.delete(asian_h_label)
+        asian_h_label := na
+        asian_h_label
+    if not na(asian_l_label)
+        label.delete(asian_l_label)
+        asian_l_label := na
+        asian_l_label
+    asian_done := false
+    asian_h_swept := false
+    asian_l_swept := false
+    asian_l_swept
+    asian_high := na
+    asian_low := na
+    asian_active := false
+
+if asian_session and not asian_active
+    asian_high := high
+    asian_low := low
+    asian_h_bar := bar_index
+    asian_l_bar := bar_index
+    asian_active := true
+    asian_done := false
+    asian_done
+
+if asian_session and asian_active
+    if high > asian_high
+        asian_high := high
+        asian_h_bar := bar_index
+        asian_h_bar
+    if low < asian_low
+        asian_low := low
+        asian_l_bar := bar_index
+        asian_l_bar
+
+if not asian_session and asian_active and not asian_done
+    asian_active := false
+    asian_done := true
+    if not na(asian_h_line)
+        line.delete(asian_h_line)
+    if not na(asian_l_line)
+        line.delete(asian_l_line)
+    if not na(asian_h_label)
+        label.delete(asian_h_label)
+    if not na(asian_l_label)
+        label.delete(asian_l_label)
+    if show_asian
+        asian_h_line  := line.new(asian_h_bar, asian_high, bar_index, asian_high, color = asian_col, width = 3, style = line.style_solid)
+        asian_l_line  := line.new(asian_l_bar, asian_low,  bar_index, asian_low,  color = asian_col, width = 3, style = line.style_solid)
+        asian_h_label := label.new(bar_index, asian_high, '𝑨𝑯', color = color.new(#000000, 100), textcolor = asian_col, style = label.style_label_lower_left, size = size.normal)
+        asian_l_label := label.new(bar_index, asian_low,  '𝑨𝑳', color = color.new(#000000, 100), textcolor = asian_col, style = label.style_label_upper_left, size = size.normal)
+    else
+        // Phiên bị ẩn do setting → đưa H/L về liquidity bình thường ngay khi phiên đóng
+        // (sweep handler riêng của phiên vốn tắt khi line na → không double-sweep;
+        //  set swept để cleanup ngày mới không adopt lần 2)
+        if not asian_h_swept
+            liq_adopt(asian_high, asian_h_bar, true, 1)
+        if not asian_l_swept
+            liq_adopt(asian_low, asian_l_bar, false, 1)
+        asian_h_swept := true
+        asian_l_swept := true
+
+// ══════════════════════════════════════════
+// LONDON SESSION
+// ══════════════════════════════════════════
+var float london_high = na
+var float london_low = na
+var bool london_active = false
+var bool london_done = false
+var int london_h_bar = na
+var int london_l_bar = na
+var line london_h_line = na
+var line london_l_line = na
+var label london_h_label = na
+var label london_l_label = na
+var bool london_h_swept = false
+var bool london_l_swept = false
+
+if session_cleanup_trigger
+    // Sang ngày mới: level chưa sweep → chuyển về liquidity bình thường trước khi xóa
+    if london_done
+        if not london_h_swept
+            liq_adopt(london_high, london_h_bar, true, 2)
+        if not london_l_swept
+            liq_adopt(london_low, london_l_bar, false, 2)
+    if not na(london_h_line)
+        line.delete(london_h_line)
+        london_h_line := na
+        london_h_line
+    if not na(london_l_line)
+        line.delete(london_l_line)
+        london_l_line := na
+        london_l_line
+    if not na(london_h_label)
+        label.delete(london_h_label)
+        london_h_label := na
+        london_h_label
+    if not na(london_l_label)
+        label.delete(london_l_label)
+        london_l_label := na
+        london_l_label
+    london_done := false
+    london_h_swept := false
+    london_l_swept := false
+    london_l_swept
+    london_high := na
+    london_low := na
+    london_active := false
+
+if london_session and not london_active
+    london_high := high
+    london_low := low
+    london_h_bar := bar_index
+    london_l_bar := bar_index
+    london_active := true
+    london_done := false
+    london_done
+
+if london_session and london_active
+    if high > london_high
+        london_high := high
+        london_h_bar := bar_index
+        london_h_bar
+    if low < london_low
+        london_low := low
+        london_l_bar := bar_index
+        london_l_bar
+
+if not london_session and london_active and not london_done
+    london_active := false
+    london_done := true
+    if not na(london_h_line)
+        line.delete(london_h_line)
+    if not na(london_l_line)
+        line.delete(london_l_line)
+    if not na(london_h_label)
+        label.delete(london_h_label)
+    if not na(london_l_label)
+        label.delete(london_l_label)
+    if show_london
+        london_h_line  := line.new(london_h_bar, london_high, bar_index, london_high, color = london_col, width = 3, style = line.style_solid)
+        london_l_line  := line.new(london_l_bar, london_low,  bar_index, london_low,  color = london_col, width = 3, style = line.style_solid)
+        london_h_label := label.new(bar_index, london_high, '𝑳𝑯', color = color.new(#000000, 100), textcolor = london_col, style = label.style_label_lower_left, size = size.normal)
+        london_l_label := label.new(bar_index, london_low,  '𝑳𝑳', color = color.new(#000000, 100), textcolor = london_col, style = label.style_label_upper_left, size = size.normal)
+    else
+        // Phiên bị ẩn do setting → đưa H/L về liquidity bình thường ngay khi phiên đóng
+        if not london_h_swept
+            liq_adopt(london_high, london_h_bar, true, 2)
+        if not london_l_swept
+            liq_adopt(london_low, london_l_bar, false, 2)
+        london_h_swept := true
+        london_l_swept := true
+
+// ══════════════════════════════════════════
+// NY AM SESSION
+// ══════════════════════════════════════════
+// NY AM STATE
+var float ny_am_high = na
+var float ny_am_low = na
+var bool ny_am_active = false
+var bool ny_am_done = false
+var int ny_am_h_bar = na
+var int ny_am_l_bar = na
+var line ny_am_h_line = na
+var line ny_am_l_line = na
+var label ny_am_h_label = na
+var label ny_am_l_label = na
+var bool ny_am_h_swept = false
+var bool ny_am_l_swept = false
+
+if session_cleanup_trigger
+    // Sang ngày mới: level chưa sweep → chuyển về liquidity bình thường trước khi xóa
+    if ny_am_done
+        if not ny_am_h_swept
+            liq_adopt(ny_am_high, ny_am_h_bar, true, 3)
+        if not ny_am_l_swept
+            liq_adopt(ny_am_low, ny_am_l_bar, false, 3)
+    if not na(ny_am_h_line)
+        line.delete(ny_am_h_line)
+        ny_am_h_line := na
+    if not na(ny_am_l_line)
+        line.delete(ny_am_l_line)
+        ny_am_l_line := na
+    if not na(ny_am_h_label)
+        label.delete(ny_am_h_label)
+        ny_am_h_label := na
+    if not na(ny_am_l_label)
+        label.delete(ny_am_l_label)
+        ny_am_l_label := na
+    ny_am_done := false
+    ny_am_h_swept := false
+    ny_am_l_swept := false
+    ny_am_high := na   
+    ny_am_low  := na   
+    ny_am_active := false
+
+if ny_am_session and not ny_am_active
+    ny_am_high := high
+    ny_am_low := low
+    ny_am_h_bar := bar_index
+    ny_am_l_bar := bar_index
+    ny_am_active := true
+    ny_am_done := false
+
+if ny_am_session and ny_am_active
+    if high > ny_am_high
+        ny_am_high := high
+        ny_am_h_bar := bar_index
+    if low < ny_am_low
+        ny_am_low := low
+        ny_am_l_bar := bar_index
+
+if not ny_am_session and ny_am_active and not ny_am_done
+    ny_am_active := false
+    ny_am_done := true
+    if not na(ny_am_h_line)
+        line.delete(ny_am_h_line)
+    if not na(ny_am_l_line)
+        line.delete(ny_am_l_line)
+    if not na(ny_am_h_label)
+        label.delete(ny_am_h_label)
+    if not na(ny_am_l_label)
+        label.delete(ny_am_l_label)
+    if show_ny_am
+        ny_am_h_line  := line.new(ny_am_h_bar, ny_am_high, bar_index, ny_am_high, color = ny_am_col, width = 3, style = line.style_solid)
+        ny_am_l_line  := line.new(ny_am_l_bar, ny_am_low,  bar_index, ny_am_low,  color = ny_am_col, width = 3, style = line.style_solid)
+        ny_am_h_label := label.new(bar_index, ny_am_high, '𝑵𝒀𝑨𝑴 𝑯', color = color.new(#000000, 100), textcolor = ny_am_col, style = label.style_label_lower_left, size = size.normal)
+        ny_am_l_label := label.new(bar_index, ny_am_low,  '𝑵𝒀𝑨𝑴 𝑳', color = color.new(#000000, 100), textcolor = ny_am_col, style = label.style_label_upper_left, size = size.normal)
+    else
+        // Phiên bị ẩn do setting → đưa H/L về liquidity bình thường ngay khi phiên đóng
+        if not ny_am_h_swept
+            liq_adopt(ny_am_high, ny_am_h_bar, true, 3)
+        if not ny_am_l_swept
+            liq_adopt(ny_am_low, ny_am_l_bar, false, 3)
+        ny_am_h_swept := true
+        ny_am_l_swept := true
+
+// ══════════════════════════════════════════
+// NY LU SESSION
+// ══════════════════════════════════════════
+// NY LU STATE
+var float ny_lu_high = na
+var float ny_lu_low = na
+var bool ny_lu_active = false
+var bool ny_lu_done = false
+var int ny_lu_h_bar = na
+var int ny_lu_l_bar = na
+var line ny_lu_h_line = na
+var line ny_lu_l_line = na
+var label ny_lu_h_label = na
+var label ny_lu_l_label = na
+var bool ny_lu_h_swept = false
+var bool ny_lu_l_swept = false
+if session_cleanup_trigger
+    // Sang ngày mới: level chưa sweep → chuyển về liquidity bình thường trước khi xóa
+    if ny_lu_done
+        if not ny_lu_h_swept
+            liq_adopt(ny_lu_high, ny_lu_h_bar, true, 4)
+        if not ny_lu_l_swept
+            liq_adopt(ny_lu_low, ny_lu_l_bar, false, 4)
+    if not na(ny_lu_h_line)
+        line.delete(ny_lu_h_line)
+        ny_lu_h_line := na
+    if not na(ny_lu_l_line)
+        line.delete(ny_lu_l_line)
+        ny_lu_l_line := na
+    if not na(ny_lu_h_label)
+        label.delete(ny_lu_h_label)
+        ny_lu_h_label := na
+    if not na(ny_lu_l_label)
+        label.delete(ny_lu_l_label)
+        ny_lu_l_label := na
+    ny_lu_done := false
+    ny_lu_h_swept := false
+    ny_lu_l_swept := false
+    ny_lu_high := na  
+    ny_lu_low  := na
+    ny_lu_active := false
+
+if ny_lu_session and not ny_lu_active
+    ny_lu_high := high
+    ny_lu_low := low
+    ny_lu_h_bar := bar_index
+    ny_lu_l_bar := bar_index
+    ny_lu_active := true
+    ny_lu_done := false
+
+if ny_lu_session and ny_lu_active
+    if high > ny_lu_high
+        ny_lu_high := high
+        ny_lu_h_bar := bar_index
+    if low < ny_lu_low
+        ny_lu_low := low
+        ny_lu_l_bar := bar_index
+
+if not ny_lu_session and ny_lu_active and not ny_lu_done
+    ny_lu_active := false
+    ny_lu_done := true
+    if not na(ny_lu_h_line)
+        line.delete(ny_lu_h_line)
+    if not na(ny_lu_l_line)
+        line.delete(ny_lu_l_line)
+    if not na(ny_lu_h_label)
+        label.delete(ny_lu_h_label)
+    if not na(ny_lu_l_label)
+        label.delete(ny_lu_l_label)
+    if show_ny_lu
+        ny_lu_h_line  := line.new(ny_lu_h_bar, ny_lu_high, bar_index, ny_lu_high, color = ny_lu_col, width = 3, style = line.style_solid)
+        ny_lu_l_line  := line.new(ny_lu_l_bar, ny_lu_low,  bar_index, ny_lu_low,  color = ny_lu_col, width = 3, style = line.style_solid)
+        ny_lu_h_label := label.new(bar_index, ny_lu_high, '𝑵𝒀𝑳𝑼 𝑯', color = color.new(#000000, 100), textcolor = ny_lu_col, style = label.style_label_lower_left, size = size.normal)
+        ny_lu_l_label := label.new(bar_index, ny_lu_low,  '𝑵𝒀𝑳𝑼 𝑳', color = color.new(#000000, 100), textcolor = ny_lu_col, style = label.style_label_upper_left, size = size.normal)
+    else
+        // Phiên bị ẩn do setting → đưa H/L về liquidity bình thường ngay khi phiên đóng
+        if not ny_lu_h_swept
+            liq_adopt(ny_lu_high, ny_lu_h_bar, true, 4)
+        if not ny_lu_l_swept
+            liq_adopt(ny_lu_low, ny_lu_l_bar, false, 4)
+        ny_lu_h_swept := true
+        ny_lu_l_swept := true
+
+
+
+// ══════════════════════════════════════════
+// BSL / SSL STORAGE
+// ══════════════════════════════════════════
+// (pday/pweek/ath_price + liq_* arrays + liq_adopt() đã MOVE lên trước SESSION
+//  DETECTION — 16/7 — để session/Daily/Weekly cleanup adopt được level bị xóa)
+
+if not na(ith)
+    lvl = high[pivot_lb]
+    matches_session = not na(asian_high) and lvl == asian_high or not na(london_high) and lvl == london_high or not na(ny_am_high) and lvl == ny_am_high or not na(ny_lu_high) and lvl == ny_lu_high or not na(ath_price) and math.abs(lvl - ath_price) < 0.25 or not na(pday_h) and math.abs(lvl - pday_h) < syminfo.mintick or not na(pweek_h) and math.abs(lvl - pweek_h) < syminfo.mintick
+    if not matches_session
+        l = line.new(bar_index - pivot_lb, lvl, bar_index, lvl, color = bsl_col, width = 2, style = line.style_solid)
+        lb = label.new(bar_index, lvl, '𝑩𝒖𝒚𝑺𝒊𝒅𝒆 𝑳𝒊𝒒𝒖𝒊𝒅𝒊𝒕𝒚', color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_lower_left, size = size.normal)
+        array.push(liq_lines, l)
+        array.push(liq_labels, lb)
+        array.push(liq_levels, lvl)
+        array.push(liq_is_bsl, true)
+        array.push(liq_sweep_count, 0)
+        array.push(liq_is_above, false)
+        array.push(liq_src, 0)
+
+if not na(itl)
+    lvl = low[pivot_lb]
+    matches_session = not na(asian_low) and lvl == asian_low or not na(london_low) and lvl == london_low or not na(ny_am_low) and lvl == ny_am_low or not na(ny_lu_low) and lvl == ny_lu_low or not na(pday_l) and math.abs(lvl - pday_l) < syminfo.mintick or not na(pweek_l) and math.abs(lvl - pweek_l) < syminfo.mintick
+    if not matches_session
+        l = line.new(bar_index - pivot_lb, lvl, bar_index, lvl, color = ssl_col, width = 2, style = line.style_solid)
+        lb = label.new(bar_index, lvl, '𝑺𝒆𝒍𝒍𝑺𝒊𝒅𝒆 𝑳𝒊𝒒𝒖𝒊𝒅𝒊𝒕𝒚', color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_upper_left, size = size.normal)
+        array.push(liq_lines, l)
+        array.push(liq_labels, lb)
+        array.push(liq_levels, lvl)
+        array.push(liq_is_bsl, false)
+        array.push(liq_sweep_count, 0)
+        array.push(liq_is_above, false)
+        array.push(liq_src, 0)
+
+// ══════════════════════════════════════════
+// FIND NEAREST OPPOSITE LIQUIDITY
+// ══════════════════════════════════════════
+find_nearest_opposite(float sweep_level, bool is_bsl_swept) =>
+    float nearest = na
+    if array.size(liq_levels) > 0
+        for i = 0 to array.size(liq_levels) - 1 by 1
+            float lvl = array.get(liq_levels, i)
+            bool is_bsl = array.get(liq_is_bsl, i)
+            int sw_count = array.get(liq_sweep_count, i)
+            bool bull_ok = is_bsl_swept and not is_bsl and lvl < sweep_level and sw_count == 0
+            bool bear_ok = not is_bsl_swept and is_bsl and lvl > sweep_level and sw_count == 0
+            if bull_ok
+                nearest := na(nearest) ? lvl : math.max(nearest, lvl)
+
+            if bear_ok
+                nearest := na(nearest) ? lvl : math.min(nearest, lvl)
+
+    if is_bsl_swept
+        if not na(asian_low) and asian_low < sweep_level and not asian_l_swept
+            nearest := na(nearest) ? asian_low : math.max(nearest, asian_low)
+        if not na(london_low) and london_low < sweep_level and not london_l_swept
+            nearest := na(nearest) ? london_low : math.max(nearest, london_low)
+        if not na(ny_am_low) and ny_am_low < sweep_level and not ny_am_l_swept
+            nearest := na(nearest) ? ny_am_low : math.max(nearest, ny_am_low)
+        if not na(ny_lu_low) and ny_lu_low < sweep_level and not ny_lu_l_swept
+            nearest := na(nearest) ? ny_lu_low : math.max(nearest, ny_lu_low)
+    else
+        if not na(asian_high) and asian_high > sweep_level and not asian_h_swept
+            nearest := na(nearest) ? asian_high : math.min(nearest, asian_high)
+        if not na(london_high) and london_high > sweep_level and not london_h_swept
+            nearest := na(nearest) ? london_high : math.min(nearest, london_high)
+        if not na(ny_am_high) and ny_am_high > sweep_level and not ny_am_h_swept
+            nearest := na(nearest) ? ny_am_high : math.min(nearest, ny_am_high)
+        if not na(ny_lu_high) and ny_lu_high > sweep_level and not ny_lu_h_swept
+            nearest := na(nearest) ? ny_lu_high : math.min(nearest, ny_lu_high)
+
+    // 🔴 BUG FIX 24/11/2026: hàm này TRƯỚC ĐÂY không trả `nearest` về.
+    // Pine lấy giá trị của câu lệnh CUỐI làm giá trị trả về; câu lệnh cuối là khối if/else
+    // bên trên, mà giá trị của nó = giá trị của cái `if` cuối cùng trong nhánh — tức chỉ
+    // khác na khi đúng điều kiện NY Lunch khớp. Mọi mức tìm được ở vòng lặp `liq_levels`
+    // và ở 3 mốc phiên kia đều bị VỨT. Hậu quả: `range_target` gần như luôn na (đo được:
+    // 11/12 setup), nên `price_in_range()` thực tế chạy KHÔNG có biên phía xa từ trước tới nay.
+    // Đo sau khi vá trên strategy: 12 → 14 setup, +$697 → +$1002 (cùng 15.978 bar).
+    nearest
+
+// ══════════════════════════════════════════
+// CHECK IF PRICE IN RANGE
+// ══════════════════════════════════════════
+price_in_range(float p) =>
+    if not range_active
+        false
+    else if range_bull
+        not na(range_low) and p >= range_low and (na(range_target) or p <= range_target)
+    else
+        not na(range_high) and p <= range_high and (na(range_target) or p >= range_target)
+
+// ══════════════════════════════════════════
+// HANDLE SWEEP
+// ══════════════════════════════════════════
+handle_sweep(float sweep_lvl, bool is_bsl) =>
+    float r_high = na
+    float r_low = na
+    bool r_bull = false
+    float r_target = na
+    bool r_active = true
+    bool c_active = false
+    bool c_bull = false
+    float c_open = na
+    int c_bar = na
+    float c_inv = na
+    bool b_active = false
+    float b_lvl = na
+    int b_bar = na
+    float b_inv = na
+    if is_bsl
+        r_high := sweep_lvl
+        r_low := na
+        r_bull := false
+        r_bull
+    else
+        r_low := sweep_lvl
+        r_high := na
+        r_bull := true
+        r_bull
+    r_target := find_nearest_opposite(sweep_lvl, is_bsl)
+    [o_lvl, s_bar, inv_lvl, c_valid] = find_cisd_chain(is_bsl)
+    if c_valid
+        c_active := true
+        c_bull := not is_bsl
+        c_open := o_lvl
+        c_bar := s_bar
+        c_inv := inv_lvl
+        c_inv
+    [bb_lvl, bb_sbar, bb_inv, b_valid] = find_bb_chain(is_bsl)
+    if b_valid
+        b_active := true
+        b_lvl := bb_lvl
+        b_bar := bb_sbar
+        b_inv := bb_inv
+        b_inv
+    [r_high, r_low, r_bull, r_target, r_active, c_active, c_bull, c_open, c_bar, c_inv, b_active, b_lvl, b_bar, b_inv]
+
+// ══════════════════════════════════════════
+// ATH
+// ══════════════════════════════════════════
+if ath_enabled and not na(ath_price)
+    if na(ath_line) or ath_price != line.get_price(ath_line, bar_index)
+        if not na(ath_line)
+            line.delete(ath_line)
+        if not na(ath_label)
+            label.delete(ath_label)
+        ath_line  := line.new(bar_index, ath_price, bar_index + ext, ath_price, color = ath_col, width = 4, style = ath_ls)
+        ath_label := label.new(bar_index + ext, ath_price, '𝑨𝑻𝑯', color = color.new(#000000, 100), textcolor = ath_col, style = label.style_label_lower_left, size = size.normal)
+    else if barstate.islast
+        line.set_x2(ath_line, bar_index + ext)
+        label.set_x(ath_label, bar_index + ext)
+
+    if not ath_swept and not na(prev_ath_price) and high > prev_ath_price
+        ath_swept := true
+        label.set_text(ath_label, '𝑨𝑻𝑯 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑨𝑻𝑯 [sweep]')
+        array.push(cl_colors, bsl_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(high, true)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bear_active := true
+            cisd_bear_open_lvl := co
+            cisd_bear_s_bar := cs
+            cisd_bear_sweep_lvl := ci
+        if ba
+            bb_bear_active := true
+            bb_bear_open_lvl := bl
+            bb_bear_s_bar := bb
+            bb_bear_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 7
+        sweep_ref_price := low
+        sweep_ref_locked := false
+
+// ══════════════════════════════════════════
+// PROCESS ASIAN SWEEPS
+// ══════════════════════════════════════════
+if not na(asian_h_line)
+    if barstate.islast
+        line.set_x2(asian_h_line, bar_index)
+        label.set_x(asian_h_label, bar_index)
+    if not asian_h_swept and high > asian_high
+        asian_h_swept := true
+        label.set_text(asian_h_label, '𝑨𝑯 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑨𝑯 [sweep]')
+        array.push(cl_colors, asian_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(high, true)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bear_active := true
+            cisd_bear_open_lvl := co
+            cisd_bear_s_bar := cs
+            cisd_bear_sweep_lvl := ci
+        if ba
+            bb_bear_active := true
+            bb_bear_open_lvl := bl
+            bb_bear_s_bar := bb
+            bb_bear_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 1
+        sweep_ref_price := low
+        sweep_ref_locked := false
+        sweep_ref_price
+
+if not na(asian_l_line)
+    if barstate.islast
+        line.set_x2(asian_l_line, bar_index)
+        label.set_x(asian_l_label, bar_index)
+    if not asian_l_swept and low < asian_low
+        asian_l_swept := true
+        label.set_text(asian_l_label, '𝑨𝑳 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑨𝑳 [sweep]')
+        array.push(cl_colors, asian_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(low, false)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bull_active := true
+            cisd_bull_open_lvl := co
+            cisd_bull_s_bar := cs
+            cisd_bull_sweep_lvl := ci
+        if ba
+            bb_bull_active := true
+            bb_bull_open_lvl := bl
+            bb_bull_s_bar := bb
+            bb_bull_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 1
+        sweep_ref_price := high
+        sweep_ref_locked := false
+        sweep_ref_price
+
+// ══════════════════════════════════════════
+// PROCESS LONDON SWEEPS
+// ══════════════════════════════════════════
+if not na(london_h_line)
+    if barstate.islast
+        line.set_x2(london_h_line, bar_index)
+        label.set_x(london_h_label, bar_index)
+    if not london_h_swept and high > london_high
+        london_h_swept := true
+        label.set_text(london_h_label, '𝑳𝑯 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑳𝑯 [sweep]')
+        array.push(cl_colors, london_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(high, true)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bear_active := true
+            cisd_bear_open_lvl := co
+            cisd_bear_s_bar := cs
+            cisd_bear_sweep_lvl := ci
+        if ba
+            bb_bear_active := true
+            bb_bear_open_lvl := bl
+            bb_bear_s_bar := bb
+            bb_bear_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 2
+        sweep_ref_price := low
+        sweep_ref_locked := false
+        sweep_ref_price
+
+if not na(london_l_line)
+    if barstate.islast
+        line.set_x2(london_l_line, bar_index)
+        label.set_x(london_l_label, bar_index)
+    if not london_l_swept and low < london_low
+        london_l_swept := true
+        label.set_text(london_l_label, '𝑳𝑳 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑳𝑳 [sweep]')
+        array.push(cl_colors, london_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(low, false)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bull_active := true
+            cisd_bull_open_lvl := co
+            cisd_bull_s_bar := cs
+            cisd_bull_sweep_lvl := ci
+        if ba
+            bb_bull_active := true
+            bb_bull_open_lvl := bl
+            bb_bull_s_bar := bb
+            bb_bull_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 2
+        sweep_ref_price := high
+        sweep_ref_locked := false
+        sweep_ref_price
+
+// ══════════════════════════════════════════
+// PROCESS NY AM SWEEPS
+// ══════════════════════════════════════════
+if not na(ny_am_h_line)
+    if barstate.islast
+        line.set_x2(ny_am_h_line, bar_index)
+        label.set_x(ny_am_h_label, bar_index)
+    if not ny_am_h_swept and high > ny_am_high
+        ny_am_h_swept := true
+        label.set_text(ny_am_h_label, '𝑵𝒀𝑨𝑴 𝑯 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑵𝒀𝑨𝑴 𝑯 [sweep]')
+        array.push(cl_colors, ny_am_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(high, true)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bear_active := true
+            cisd_bear_open_lvl := co
+            cisd_bear_s_bar := cs
+            cisd_bear_sweep_lvl := ci
+        if ba
+            bb_bear_active := true
+            bb_bear_open_lvl := bl
+            bb_bear_s_bar := bb
+            bb_bear_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 3
+        sweep_ref_price := low
+        sweep_ref_locked := false
+
+if not na(ny_am_l_line)
+    if barstate.islast
+        line.set_x2(ny_am_l_line, bar_index)
+        label.set_x(ny_am_l_label, bar_index)
+    if not ny_am_l_swept and low < ny_am_low
+        ny_am_l_swept := true
+        label.set_text(ny_am_l_label, '𝑵𝒀𝑨𝑴 𝑳 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑵𝒀𝑨𝑴 𝑳 [sweep]')
+        array.push(cl_colors, ny_am_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(low, false)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bull_active := true
+            cisd_bull_open_lvl := co
+            cisd_bull_s_bar := cs
+            cisd_bull_sweep_lvl := ci
+        if ba
+            bb_bull_active := true
+            bb_bull_open_lvl := bl
+            bb_bull_s_bar := bb
+            bb_bull_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 3
+        sweep_ref_price := high
+        sweep_ref_locked := false
+
+// ══════════════════════════════════════════
+// PROCESS NY LU SWEEPS
+// ══════════════════════════════════════════
+if not na(ny_lu_h_line)
+    if barstate.islast
+        line.set_x2(ny_lu_h_line, bar_index)
+        label.set_x(ny_lu_h_label, bar_index)
+    if not ny_lu_h_swept and high > ny_lu_high
+        ny_lu_h_swept := true
+        label.set_text(ny_lu_h_label, '𝑵𝒀𝑳𝑼 𝑯 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑵𝒀𝑳𝑼 𝑯 [sweep]')
+        array.push(cl_colors, ny_lu_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(high, true)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bear_active := true
+            cisd_bear_open_lvl := co
+            cisd_bear_s_bar := cs
+            cisd_bear_sweep_lvl := ci
+        if ba
+            bb_bear_active := true
+            bb_bear_open_lvl := bl
+            bb_bear_s_bar := bb
+            bb_bear_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 4
+        sweep_ref_price := low
+        sweep_ref_locked := false
+
+if not na(ny_lu_l_line)
+    if barstate.islast
+        line.set_x2(ny_lu_l_line, bar_index)
+        label.set_x(ny_lu_l_label, bar_index)
+    if not ny_lu_l_swept and low < ny_lu_low
+        ny_lu_l_swept := true
+        label.set_text(ny_lu_l_label, '𝑵𝒀𝑳𝑼 𝑳 [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑵𝒀𝑳𝑼 𝑳 [sweep]')
+        array.push(cl_colors, ny_lu_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(low, false)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bull_active := true
+            cisd_bull_open_lvl := co
+            cisd_bull_s_bar := cs
+            cisd_bull_sweep_lvl := ci
+        if ba
+            bb_bull_active := true
+            bb_bull_open_lvl := bl
+            bb_bull_s_bar := bb
+            bb_bull_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 4
+        sweep_ref_price := high
+        sweep_ref_locked := false
+
+// ══════════════════════════════════════════
+// KIỂM TRA SWEEP BSL/SSL
+// ══════════════════════════════════════════
+if array.size(liq_lines) > 0
+    for i = array.size(liq_lines) - 1 to 0 by 1
+        lvl = array.get(liq_levels, i)
+        is_bsl = array.get(liq_is_bsl, i)
+        l = array.get(liq_lines, i)
+        lb = array.get(liq_labels, i)
+        sweep_count = array.get(liq_sweep_count, i)
+        is_above = array.get(liq_is_above, i)
+
+        price_above = is_bsl ? high > lvl : low < lvl
+        price_below = is_bsl ? high <= lvl : low >= lvl
+        is_crossing = price_above and not is_above
+
+        if price_above
+            array.set(liq_is_above, i, true)
+        else if price_below
+            array.set(liq_is_above, i, false)
+
+        if is_crossing and sweep_count < 2
+            new_count = sweep_count + 1
+            array.set(liq_sweep_count, i, new_count)
+            base_text = is_bsl ? '𝑩𝒖𝒚𝑺𝒊𝒅𝒆 𝑳𝒊𝒒𝒖𝒊𝒅𝒊𝒕𝒚' : '𝑺𝒆𝒍𝒍𝑺𝒊𝒅𝒆 𝑳𝒊𝒒𝒖𝒊𝒅𝒊𝒕𝒚'
+            sweep_text = new_count == 1 ? ' [sweep]' : ' [sweep x2]'
+            label.set_text(lb, base_text + sweep_text)
+            if new_count == 1
+                // Đọc mã nguồn NGAY ĐÂY: phải TRƯỚC vòng dedup j (remove j<i làm lệch index i),
+                // và CHỈ khi thực sự có sweep — đọc mỗi level mỗi bar làm script vượt giới hạn
+                // runtime 40s trên khung 15m (lỗi RE10110).
+                setup_sweep_src := array.get(liq_src, i)
+                for j = array.size(liq_lines) - 1 to 0 by 1
+                    if j != i and array.get(liq_sweep_count, j) > 0
+                        line.delete(array.get(liq_lines, j))
+                        label.delete(array.get(liq_labels, j))
+                        array.remove(liq_lines, j)
+                        array.remove(liq_labels, j)
+                        array.remove(liq_levels, j)
+                        array.remove(liq_is_bsl, j)
+                        array.remove(liq_sweep_count, j)
+                        array.remove(liq_is_above, j)
+                        array.remove(liq_src, j)
+                array.clear(cl_texts)
+                array.clear(cl_colors)
+                array.clear(cl_pda_type)
+                array.clear(cl_pda_index)
+                cl_active := true
+                array.push(cl_texts, base_text + ' [sweep]')
+                array.push(cl_colors, is_bsl ? bsl_col : ssl_col)
+                array.push(cl_pda_type, 0)
+                array.push(cl_pda_index, -1)
+                [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bbar, bi] = handle_sweep(is_bsl ? high : low, is_bsl)
+                range_high := rh
+                range_low := rl
+                range_bull := rb
+                range_target := rt
+                range_active := ra
+                if ca
+                    if cb
+                        cisd_bull_active := true
+                        cisd_bull_open_lvl := co
+                        cisd_bull_s_bar := cs
+                        cisd_bull_sweep_lvl := ci
+                    else
+                        cisd_bear_active := true
+                        cisd_bear_open_lvl := co
+                        cisd_bear_s_bar := cs
+                        cisd_bear_sweep_lvl := ci
+                if ba
+                    if not is_bsl
+                        bb_bull_active := true
+                        bb_bull_open_lvl := bl
+                        bb_bull_s_bar := bbar
+                        bb_bull_sweep_lvl := bi
+                    else
+                        bb_bear_active := true
+                        bb_bear_open_lvl := bl
+                        bb_bear_s_bar := bbar
+                        bb_bear_sweep_lvl := bi
+                range_start_bar := bar_index
+                sweep_ref_price := is_bsl ? high : low
+                sweep_ref_locked := false
+                sweep_ref_price
+
+        else if is_crossing and sweep_count >= 2
+            line.delete(l)
+            label.delete(lb)
+            array.remove(liq_lines, i)
+            array.remove(liq_labels, i)
+            array.remove(liq_levels, i)
+            array.remove(liq_is_bsl, i)
+            array.remove(liq_sweep_count, i)
+            array.remove(liq_is_above, i)
+            array.remove(liq_src, i)
+
+        else if barstate.islast
+            line.set_x2(l, bar_index + cisd_ext)
+            label.set_x(lb, bar_index + cisd_ext)
+            if sweep_count > 0 and not show_swept
+                line.set_color(l, color.new(color.black, 100))
+                label.set_textcolor(lb, color.new(color.black, 100))
+            else if sweep_count > 0 and show_swept
+                label.set_textcolor(lb, color.rgb(0, 0, 0))
+
+// ══════════════════════════════════════════
+// DAILY H/L — high/low ngày hiện tại [current] + ngày trước [old]
+// Style line/label giống NWOG (đen, width 3, solid, size.normal).
+// Cố ý KHÔNG thêm input bật/tắt: input mới chèn giữa sẽ xê dịch id in_N
+// làm hỏng các giá trị input user đã tùy chỉnh trên chart.
+// ══════════════════════════════════════════
+var float day_h = na
+var float day_l = na
+var int   day_h_bar = na
+var int   day_l_bar = na
+// (pday_h / pday_l khai báo sớm ở BSL/SSL STORAGE — dùng cho check trùng level)
+var line  day_h_line = na
+var line  day_l_line = na
+var label day_h_label = na
+var label day_l_label = na
+var line  pday_h_line = na
+var line  pday_l_line = na
+var label pday_h_label = na
+var label pday_l_label = na
+var bool  pday_h_swept = false
+var bool  pday_l_swept = false
+
+// Ngày giao dịch mới theo daily bar của sàn (CME mở 18:00 ET — gồm cả mở cửa tuần)
+bool new_trading_day = ta.change(time('D')) != 0
+
+if new_trading_day
+    // Daily [old] sắp bị thay: level chưa sweep → chuyển về liquidity bình thường
+    if not na(pday_h) and not pday_h_swept
+        liq_adopt(pday_h, not na(pday_h_line) ? line.get_x1(pday_h_line) : bar_index, true, 5)
+    if not na(pday_l) and not pday_l_swept
+        liq_adopt(pday_l, not na(pday_l_line) ? line.get_x1(pday_l_line) : bar_index, false, 5)
+    // Chốt ngày vừa xong → chuyển thành [old] cố định
+    if not na(pday_h_line)
+        line.delete(pday_h_line)
+    if not na(pday_l_line)
+        line.delete(pday_l_line)
+    if not na(pday_h_label)
+        label.delete(pday_h_label)
+    if not na(pday_l_label)
+        label.delete(pday_l_label)
+    pday_h_line := na
+    pday_l_line := na
+    pday_h_label := na
+    pday_l_label := na
+    pday_h_swept := false
+    pday_l_swept := false
+    if not na(day_h)
+        pday_h := day_h
+        pday_l := day_l
+        pday_h_line  := line.new(math.max(day_h_bar, bar_index - 9500), pday_h, bar_index, pday_h, color = #673AB7, width = 3, style = line.style_solid)
+        pday_l_line  := line.new(math.max(day_l_bar, bar_index - 9500), pday_l, bar_index, pday_l, color = #673AB7, width = 3, style = line.style_solid)
+        pday_h_label := label.new(bar_index, pday_h, '𝑫𝒂𝒊𝒍𝒚 𝑯 [old]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_lower_left, size = size.normal)
+        pday_l_label := label.new(bar_index, pday_l, '𝑫𝒂𝒊𝒍𝒚 𝑳 [old]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
+        // BSL/SSL đang tồn tại mà trùng level Daily [old] → xóa line BSL/SSL
+        // (cả hai đều là liquidity — giữ Daily [old], sweep chain của nó vẫn đầy đủ)
+        if array.size(liq_levels) > 0
+            for _di = array.size(liq_levels) - 1 to 0 by 1
+                float _dl = array.get(liq_levels, _di)
+                if math.abs(_dl - pday_h) < syminfo.mintick or math.abs(_dl - pday_l) < syminfo.mintick
+                    line.delete(array.get(liq_lines, _di))
+                    label.delete(array.get(liq_labels, _di))
+                    array.remove(liq_lines, _di)
+                    array.remove(liq_labels, _di)
+                    array.remove(liq_levels, _di)
+                    array.remove(liq_is_bsl, _di)
+                    array.remove(liq_sweep_count, _di)
+                    array.remove(liq_is_above, _di)
+                    array.remove(liq_src, _di)
+    // Bắt đầu track ngày mới với [current]
+    if not na(day_h_line)
+        line.delete(day_h_line)
+    if not na(day_l_line)
+        line.delete(day_l_line)
+    if not na(day_h_label)
+        label.delete(day_h_label)
+    if not na(day_l_label)
+        label.delete(day_l_label)
+    day_h := high
+    day_l := low
+    day_h_bar := bar_index
+    day_l_bar := bar_index
+    // [current] label đặt NGƯỢC phía so với [old]: H xuống dưới line / L lên trên line
+    // để không đè lên label BSL/SSL (BSL text nằm trên, SSL text nằm dưới)
+    day_h_line  := line.new(day_h_bar, day_h, bar_index, day_h, color = #673AB7, width = 3, style = line.style_solid)
+    day_l_line  := line.new(day_l_bar, day_l, bar_index, day_l, color = #673AB7, width = 3, style = line.style_solid)
+    day_h_label := label.new(bar_index, day_h, '𝑫𝒂𝒊𝒍𝒚 𝑯 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
+    day_l_label := label.new(bar_index, day_l, '𝑫𝒂𝒊𝒍𝒚 𝑳 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_lower_left, size = size.normal)
+else if not na(day_h)
+    // Cập nhật liên tục trong ngày
+    if high > day_h
+        day_h := high
+        day_h_bar := bar_index
+        line.set_xy1(day_h_line, day_h_bar, day_h)
+        line.set_xy2(day_h_line, bar_index, day_h)
+        label.set_y(day_h_label, day_h)
+    if low < day_l
+        day_l := low
+        day_l_bar := bar_index
+        line.set_xy1(day_l_line, day_l_bar, day_l)
+        line.set_xy2(day_l_line, bar_index, day_l)
+        label.set_y(day_l_label, day_l)
+
+// Kéo dài line/label theo bar hiện tại
+if barstate.islast
+    if not na(day_h_line)
+        line.set_x2(day_h_line, bar_index)
+        label.set_x(day_h_label, bar_index)
+    if not na(day_l_line)
+        line.set_x2(day_l_line, bar_index)
+        label.set_x(day_l_label, bar_index)
+
+// ══════════════════════════════════════════
+// PROCESS DAILY [old] SWEEPS — như session H/L
+// ══════════════════════════════════════════
+if not na(pday_h_line)
+    if barstate.islast
+        line.set_x2(pday_h_line, bar_index)
+        label.set_x(pday_h_label, bar_index)
+    if not pday_h_swept and high > pday_h
+        pday_h_swept := true
+        label.set_text(pday_h_label, '𝑫𝒂𝒊𝒍𝒚 𝑯 [old] [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑫𝒂𝒊𝒍𝒚 𝑯 [old] [sweep]')
+        array.push(cl_colors, #673AB7)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(high, true)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bear_active := true
+            cisd_bear_open_lvl := co
+            cisd_bear_s_bar := cs
+            cisd_bear_sweep_lvl := ci
+        if ba
+            bb_bear_active := true
+            bb_bear_open_lvl := bl
+            bb_bear_s_bar := bb
+            bb_bear_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 5
+        sweep_ref_price := low
+        sweep_ref_locked := false
+
+if not na(pday_l_line)
+    if barstate.islast
+        line.set_x2(pday_l_line, bar_index)
+        label.set_x(pday_l_label, bar_index)
+    if not pday_l_swept and low < pday_l
+        pday_l_swept := true
+        label.set_text(pday_l_label, '𝑫𝒂𝒊𝒍𝒚 𝑳 [old] [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑫𝒂𝒊𝒍𝒚 𝑳 [old] [sweep]')
+        array.push(cl_colors, #673AB7)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(low, false)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bull_active := true
+            cisd_bull_open_lvl := co
+            cisd_bull_s_bar := cs
+            cisd_bull_sweep_lvl := ci
+        if ba
+            bb_bull_active := true
+            bb_bull_open_lvl := bl
+            bb_bull_s_bar := bb
+            bb_bull_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 5
+        sweep_ref_price := high
+        sweep_ref_locked := false
+
+// ══════════════════════════════════════════
+// WEEKLY H/L — high/low tuần hiện tại [current] + tuần trước [old]
+// Mirror y hệt DAILY H/L: màu #673AB7, label [current] đảo phía (H dưới / L trên),
+// [old] là liquidity (sweep → mở setup checklist), dedup với BSL/SSL.
+// pweek_h / pweek_l khai báo sớm ở BSL/SSL STORAGE (cạnh pday) — dùng check trùng level.
+// ══════════════════════════════════════════
+var float week_h = na
+var float week_l = na
+var int   week_h_bar = na
+var int   week_l_bar = na
+var line  week_h_line = na
+var line  week_l_line = na
+var label week_h_label = na
+var label week_l_label = na
+var line  pweek_h_line = na
+var line  pweek_l_line = na
+var label pweek_h_label = na
+var label pweek_l_label = na
+var bool  pweek_h_swept = false
+var bool  pweek_l_swept = false
+
+// Tuần giao dịch mới theo weekly bar của sàn (CME mở 18:00 ET Chủ nhật)
+bool new_trading_week = ta.change(time('W')) != 0
+
+if new_trading_week
+    // Weekly [old] sắp bị thay: level chưa sweep → chuyển về liquidity bình thường
+    if not na(pweek_h) and not pweek_h_swept
+        liq_adopt(pweek_h, not na(pweek_h_line) ? line.get_x1(pweek_h_line) : bar_index, true, 6)
+    if not na(pweek_l) and not pweek_l_swept
+        liq_adopt(pweek_l, not na(pweek_l_line) ? line.get_x1(pweek_l_line) : bar_index, false, 6)
+    // Chốt tuần vừa xong → chuyển thành [old] cố định
+    if not na(pweek_h_line)
+        line.delete(pweek_h_line)
+    if not na(pweek_l_line)
+        line.delete(pweek_l_line)
+    if not na(pweek_h_label)
+        label.delete(pweek_h_label)
+    if not na(pweek_l_label)
+        label.delete(pweek_l_label)
+    pweek_h_line := na
+    pweek_l_line := na
+    pweek_h_label := na
+    pweek_l_label := na
+    pweek_h_swept := false
+    pweek_l_swept := false
+    if not na(week_h)
+        pweek_h := week_h
+        pweek_l := week_l
+        // Weekly dài hơn Daily 40 bar → label Weekly/Daily không chạm nhau khi trùng level
+        pweek_h_line  := line.new(math.max(week_h_bar, bar_index - 9500), pweek_h, bar_index + 40, pweek_h, color = #673AB7, width = 3, style = line.style_solid)
+        pweek_l_line  := line.new(math.max(week_l_bar, bar_index - 9500), pweek_l, bar_index + 40, pweek_l, color = #673AB7, width = 3, style = line.style_solid)
+        pweek_h_label := label.new(bar_index + 40, pweek_h, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [old]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_lower_left, size = size.normal)
+        pweek_l_label := label.new(bar_index + 40, pweek_l, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [old]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
+        // BSL/SSL đang tồn tại mà trùng level Weekly [old] → xóa line BSL/SSL
+        if array.size(liq_levels) > 0
+            for _wi = array.size(liq_levels) - 1 to 0 by 1
+                float _wl = array.get(liq_levels, _wi)
+                if math.abs(_wl - pweek_h) < syminfo.mintick or math.abs(_wl - pweek_l) < syminfo.mintick
+                    line.delete(array.get(liq_lines, _wi))
+                    label.delete(array.get(liq_labels, _wi))
+                    array.remove(liq_lines, _wi)
+                    array.remove(liq_labels, _wi)
+                    array.remove(liq_levels, _wi)
+                    array.remove(liq_is_bsl, _wi)
+                    array.remove(liq_sweep_count, _wi)
+                    array.remove(liq_is_above, _wi)
+                    array.remove(liq_src, _wi)
+    // Bắt đầu track tuần mới với [current]
+    if not na(week_h_line)
+        line.delete(week_h_line)
+    if not na(week_l_line)
+        line.delete(week_l_line)
+    if not na(week_h_label)
+        label.delete(week_h_label)
+    if not na(week_l_label)
+        label.delete(week_l_label)
+    week_h := high
+    week_l := low
+    week_h_bar := bar_index
+    week_l_bar := bar_index
+    // [current] label đặt NGƯỢC phía so với [old] — giống Daily [current]
+    week_h_line  := line.new(week_h_bar, week_h, bar_index + 40, week_h, color = #673AB7, width = 3, style = line.style_solid)
+    week_l_line  := line.new(week_l_bar, week_l, bar_index + 40, week_l, color = #673AB7, width = 3, style = line.style_solid)
+    week_h_label := label.new(bar_index + 40, week_h, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
+    week_l_label := label.new(bar_index + 40, week_l, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_lower_left, size = size.normal)
+else if not na(week_h)
+    // Cập nhật liên tục trong tuần
+    if high > week_h
+        week_h := high
+        week_h_bar := bar_index
+        line.set_xy1(week_h_line, week_h_bar, week_h)
+        line.set_xy2(week_h_line, bar_index + 40, week_h)
+        label.set_y(week_h_label, week_h)
+    if low < week_l
+        week_l := low
+        week_l_bar := bar_index
+        line.set_xy1(week_l_line, week_l_bar, week_l)
+        line.set_xy2(week_l_line, bar_index + 40, week_l)
+        label.set_y(week_l_label, week_l)
+
+// Kéo dài line/label theo bar hiện tại (Weekly dài hơn Daily 40 bar → label không chạm)
+if barstate.islast
+    if not na(week_h_line)
+        line.set_x2(week_h_line, bar_index + 40)
+        label.set_x(week_h_label, bar_index + 40)
+    if not na(week_l_line)
+        line.set_x2(week_l_line, bar_index + 40)
+        label.set_x(week_l_label, bar_index + 40)
+
+// ══════════════════════════════════════════
+// PROCESS WEEKLY [old] SWEEPS — như Daily [old]
+// ══════════════════════════════════════════
+if not na(pweek_h_line)
+    if barstate.islast
+        line.set_x2(pweek_h_line, bar_index + 40)
+        label.set_x(pweek_h_label, bar_index + 40)
+    if not pweek_h_swept and high > pweek_h
+        pweek_h_swept := true
+        label.set_text(pweek_h_label, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [old] [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [old] [sweep]')
+        array.push(cl_colors, #673AB7)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(high, true)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bear_active := true
+            cisd_bear_open_lvl := co
+            cisd_bear_s_bar := cs
+            cisd_bear_sweep_lvl := ci
+        if ba
+            bb_bear_active := true
+            bb_bear_open_lvl := bl
+            bb_bear_s_bar := bb
+            bb_bear_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 6
+        sweep_ref_price := low
+        sweep_ref_locked := false
+
+if not na(pweek_l_line)
+    if barstate.islast
+        line.set_x2(pweek_l_line, bar_index + 40)
+        label.set_x(pweek_l_label, bar_index + 40)
+    if not pweek_l_swept and low < pweek_l
+        pweek_l_swept := true
+        label.set_text(pweek_l_label, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [old] [sweep]')
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := true
+        array.push(cl_texts, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [old] [sweep]')
+        array.push(cl_colors, #673AB7)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+        [rh, rl, rb, rt, ra, ca, cb, co, cs, ci, ba, bl, bb, bi] = handle_sweep(low, false)
+        range_high := rh
+        range_low := rl
+        range_bull := rb
+        range_target := rt
+        range_active := ra
+        if ca
+            cisd_bull_active := true
+            cisd_bull_open_lvl := co
+            cisd_bull_s_bar := cs
+            cisd_bull_sweep_lvl := ci
+        if ba
+            bb_bull_active := true
+            bb_bull_open_lvl := bl
+            bb_bull_s_bar := bb
+            bb_bull_sweep_lvl := bi
+        range_start_bar := bar_index
+        setup_sweep_src := 6
+        sweep_ref_price := high
+        sweep_ref_locked := false
+
+// ══════════════════════════════════════════
+// CHECK RANGE TARGET HIT → RESET
+// ══════════════════════════════════════════
+if range_active and not na(range_target)
+    target_hit = range_bull ? high > range_target : low < range_target
+    if target_hit
+        range_active := false
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        cl_active := false
+        cl_active
+
+// ══════════════════════════════════════════
+// VẼ CISD (dùng chung cho bull/bear để tránh lặp code)
+// ══════════════════════════════════════════
+confirm_cisd(bool is_bull, float open_lvl, int s_bar, float sweep_lvl) =>
+    cisd_text = is_bull ? '+𝑪𝑰𝑺𝑫' : '-𝑪𝑰𝑺𝑫'
+    cisd_style = is_bull ? label.style_label_upper_left : label.style_label_lower_left
+    l = line.new(s_bar, open_lvl, bar_index + cisd_ext, open_lvl, color = cisd_col, width = 3, style = line.style_solid)
+    lb = label.new(bar_index + cisd_ext, open_lvl, cisd_text, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = cisd_style, size = size.small, textalign = text.align_right)
+    array.push(cisd_lines, l)
+    array.push(cisd_labels, lb)
+    array.push(cisd_inv_levels, sweep_lvl)
+    array.push(cisd_is_bulls, is_bull)
+    array.push(cisd_born_bars, bar_index)
+    if cl_active
+        bool direction_match = range_bull and is_bull or not range_bull and not is_bull
+        if direction_match
+            array.push(cl_texts, cisd_text)
+            array.push(cl_colors, cisd_col)
+            array.push(cl_pda_type, 1)
+            array.push(cl_pda_index, array.size(cisd_lines) - 1)
+
+if cisd_bull_active and not na(cisd_bull_open_lvl)
+    break_through = close > cisd_bull_open_lvl
+    if break_through
+        cisd_in_range = price_in_range(cisd_bull_open_lvl)
+        if cisd_in_range or not range_active
+            confirm_cisd(true, cisd_bull_open_lvl, cisd_bull_s_bar, cisd_bull_sweep_lvl)
+            // +CISD mới sau một sweep mới → chỉ xóa 2022 Model NGƯỢC hướng (model Short)
+            if m22_ok and not m22_is_bull and not na(range_start_bar) and (na(m22_sweep_bar) or range_start_bar != m22_sweep_bar)
+                m22_ok := false
+                m22_sweep_bar := na
+        cisd_bull_active := false
+        sweep_ref_locked := true
+        cisd_bull_open_lvl := na
+        cisd_bull_sweep_lvl := na
+
+if cisd_bear_active and not na(cisd_bear_open_lvl)
+    break_through = close < cisd_bear_open_lvl
+    if break_through
+        cisd_in_range = price_in_range(cisd_bear_open_lvl)
+        if cisd_in_range or not range_active
+            confirm_cisd(false, cisd_bear_open_lvl, cisd_bear_s_bar, cisd_bear_sweep_lvl)
+            // -CISD mới sau một sweep mới → chỉ xóa 2022 Model NGƯỢC hướng (model Long)
+            if m22_ok and m22_is_bull and not na(range_start_bar) and (na(m22_sweep_bar) or range_start_bar != m22_sweep_bar)
+                m22_ok := false
+                m22_sweep_bar := na
+        cisd_bear_active := false
+        sweep_ref_locked := true
+        cisd_bear_open_lvl := na
+        cisd_bear_sweep_lvl := na
+
+// ══════════════════════════════════════════
+// VẼ BB — y hệt CISD
+// ══════════════════════════════════════════
+confirm_bb(bool is_bull, float open_lvl, int s_bar, float sweep_lvl) =>
+    bb_text = is_bull ? '+𝑩𝑩' : '-𝑩𝑩'
+    bb_style = is_bull ? label.style_label_upper_left : label.style_label_lower_left
+    l = line.new(s_bar, open_lvl, bar_index + cisd_ext, open_lvl, color = bb_col, width = 2, style = line.style_solid)
+    lb = label.new(bar_index + cisd_ext, open_lvl, bb_text, color = color.new(#000000, 100), textcolor = bb_col, style = bb_style, size = size.small, textalign = text.align_right)
+    array.push(bb_lines, l)
+    array.push(bb_labels, lb)
+    array.push(bb_inv_levels, sweep_lvl)
+    array.push(bb_is_bulls, is_bull)
+    array.push(bb_born_bars, bar_index)
+    if cl_active
+        bool direction_match = range_bull and is_bull or not range_bull and not is_bull
+        if direction_match
+            array.push(cl_texts, bb_text)
+            array.push(cl_colors, bb_col)
+            array.push(cl_pda_type, 2)
+            array.push(cl_pda_index, array.size(bb_lines) - 1)
+
+if bb_bull_active and not na(bb_bull_open_lvl)
+    break_through = close > bb_bull_open_lvl
+    if break_through
+        bb_in_range = price_in_range(bb_bull_open_lvl)
+        if bb_in_range or not range_active
+            confirm_bb(true, bb_bull_open_lvl, bb_bull_s_bar, bb_bull_sweep_lvl)
+        bb_bull_active := false
+        bb_bull_open_lvl := na
+        bb_bull_sweep_lvl := na
+
+if bb_bear_active and not na(bb_bear_open_lvl)
+    break_through = close < bb_bear_open_lvl
+    if break_through
+        bb_in_range = price_in_range(bb_bear_open_lvl)
+        if bb_in_range or not range_active
+            confirm_bb(false, bb_bear_open_lvl, bb_bear_s_bar, bb_bear_sweep_lvl)
+        bb_bear_active := false
+        bb_bear_open_lvl := na
+        bb_bear_sweep_lvl := na
+
+// ══════════════════════════════════════════
+// INVALIDATE CISD
+// ══════════════════════════════════════════
+var int prev_cisd_size = 0
+
+if array.size(cisd_lines) > 0
+    for i = array.size(cisd_lines) - 1 to 0 by 1
+        inv_lvl = array.get(cisd_inv_levels, i)
+        is_bull = array.get(cisd_is_bulls, i)
+        l = array.get(cisd_lines, i)
+        lb = array.get(cisd_labels, i)
+        invalidated = is_bull ? low < inv_lvl : high > inv_lvl
+        if invalidated
+            line.delete(l)
+            label.delete(lb)
+            array.remove(cisd_lines, i)
+            array.remove(cisd_labels, i)
+            array.remove(cisd_inv_levels, i)
+            array.remove(cisd_is_bulls, i)
+            array.remove(cisd_born_bars, i)
+
+if array.size(cisd_lines) < prev_cisd_size and array.size(cisd_lines) == 0
+    if array.size(cl_texts) > 1
+        sweep_txt = array.get(cl_texts, 0)
+        sweep_col = array.get(cl_colors, 0)
+        array.clear(cl_texts)
+        array.clear(cl_colors)
+        array.clear(cl_pda_type)
+        array.clear(cl_pda_index)
+        array.push(cl_texts, sweep_txt)
+        array.push(cl_colors, sweep_col)
+        array.push(cl_pda_type, 0)
+        array.push(cl_pda_index, -1)
+
+prev_cisd_size := array.size(cisd_lines)
+
+// ══════════════════════════════════════════
+// INVALIDATE BB — y hệt CISD
+// ══════════════════════════════════════════
+if array.size(bb_lines) > 0
+    for i = array.size(bb_lines) - 1 to 0 by 1
+        inv_lvl = array.get(bb_inv_levels, i)
+        is_bull = array.get(bb_is_bulls, i)
+        l = array.get(bb_lines, i)
+        lb = array.get(bb_labels, i)
+        invalidated = is_bull ? low < inv_lvl : high > inv_lvl
+        if invalidated
+            line.delete(l)
+            label.delete(lb)
+            array.remove(bb_lines, i)
+            array.remove(bb_labels, i)
+            array.remove(bb_inv_levels, i)
+            array.remove(bb_is_bulls, i)
+            array.remove(bb_born_bars, i)
+
+// ══════════════════════════════════════════
+// (BỎ 31/7) UPDATE CISD / BB LINES — extend động
+// Line/label CISD và BB được tạo với x2 = bar_index + cisd_ext ngay tại bar sinh ra,
+// đúng bằng born + cisd_ext mà vòng lặp cũ gán lại mỗi bar → hoàn toàn no-op, đã bỏ.
+// ══════════════════════════════════════════
+
+
+// ══════════════════════════════════════════
+// MSS STATE
+// Thuật toán: khi quét liquidity → ghi nhớ swing ITH/ITL nội bộ GẦN NHẤT
+// đã có trước đó → giữ tới khi một nến đóng thân xuyên qua → kẻ MSS.
+// ══════════════════════════════════════════
+var array<line>  mss_lines      = array.new<line>()
+var array<label> mss_labels     = array.new<label>()
+var array<float> mss_inv_levels = array.new<float>()
+var array<bool>  mss_is_bulls   = array.new<bool>()
+
+// Swing nội bộ gần nhất (track liên tục, không phụ thuộc range)
+var float last_sth_val = na
+var int   last_sth_bar = na
+var float last_stl_val = na
+var int   last_stl_bar = na
+
+// Mức MSS đang chờ nến đóng thân xuyên qua (ghi nhớ tại lúc sweep)
+var float mss_tgt_h = na
+var int   mss_tgt_h_bar = na
+var float mss_tgt_l = na
+var int   mss_tgt_l_bar = na
+// Mức bị quét + bar sweep (để hết hạn target khi setup đảo chiều chết)
+var float mss_tgt_h_inv = na
+var int   mss_tgt_h_cap = na
+var float mss_tgt_l_inv = na
+var int   mss_tgt_l_cap = na
+// 2022 MODEL: m22_ok/m22_sweep_bar khai báo ở CHECKLIST STATE (đầu file);
+// xóa tên model tại block CISD confirm (sweep mới + CISD mới), không reset ở sweep
+
+// Track swing nội bộ gần nhất mỗi khi có pivot ngắn hạn xác nhận
+if not na(mss_ph)
+    last_sth_val := high[mss_lb]
+    last_sth_bar := bar_index - mss_lb
+if not na(mss_pl)
+    last_stl_val := low[mss_lb]
+    last_stl_bar := bar_index - mss_lb
+
+// Tại bar sweep: ghi nhớ swing gần nhất làm mục tiêu MSS
+// (KHÔNG reset m22_ok ở đây nữa — tên 2022 Model chỉ bị xóa khi
+//  sweep mới ĐI KÈM một CISD mới xác nhận, xử lý ở block CISD confirm)
+if range_active and range_start_bar == bar_index
+    if range_bull
+        // SSL sweep (quét low) → đảo lên → chờ phá ITH gần nhất
+        // KHÔNG xóa target ngược chiều: giữ mức đã note tới khi nến đóng xuyên qua
+        // CHỐT "mức chưa bị lấy" (2/8/2026): chỉ nhận đỉnh còn nằm TRÊN close. Nếu
+        // last_sth_val đã ở dưới giá thì điều kiện bắn `close > mss_tgt_h` đúng ngay
+        // lập tức → MSS giả; tệ hơn, mỗi sweep kế tiếp lại gán đúng mức đó nên vẽ
+        // trùng nhiều lần trên CÙNG một swing. Lộ rõ ở khung cao vì ta.pivothigh cần
+        // 5 nến mỗi bên (Daily = 5 ngày) nên last_sth_val đứng yên hàng tuần trong
+        // sóng tăng: đo được 8 line +MSS chung x1=145 trên MNQ Daily.
+        if not na(last_sth_val) and last_sth_val > close
+            mss_tgt_h := last_sth_val
+            mss_tgt_h_bar := last_sth_bar
+            mss_tgt_h_inv := range_low
+            mss_tgt_h_cap := bar_index
+    else
+        // BSL sweep (quét high) → đảo xuống → chờ phá ITL gần nhất
+        if not na(last_stl_val) and last_stl_val < close
+            mss_tgt_l := last_stl_val
+            mss_tgt_l_bar := last_stl_bar
+            mss_tgt_l_inv := range_high
+            mss_tgt_l_cap := bar_index
+
+// Hết hạn target: giá đóng cửa quay lại phá mức đã bị quét → setup đảo chiều chết
+if not na(mss_tgt_h) and not na(mss_tgt_h_inv) and bar_index > mss_tgt_h_cap and close < mss_tgt_h_inv
+    mss_tgt_h := na
+    mss_tgt_h_bar := na
+if not na(mss_tgt_l) and not na(mss_tgt_l_inv) and bar_index > mss_tgt_l_cap and close > mss_tgt_l_inv
+    mss_tgt_l := na
+    mss_tgt_l_bar := na
+
+// ══════════════════════════════════════════
+// DETECT MSS — nến đóng thân xuyên qua mức đã ghi nhớ
+// (KHÔNG gate theo range_active: mức đã note phải được kiểm tra mỗi bar,
+//  nếu không sẽ bỏ lỡ nến phá vỡ thật khi range đã đóng, rồi vẽ line trễ
+//  đâm xuyên qua nến phá vỡ — bug M1 11:06→13:21 ngày 8/7/2026)
+// ══════════════════════════════════════════
+// +MSS: close đóng thân vượt lên ITH đã ghi nhớ
+if not na(mss_tgt_h) and not na(mss_tgt_h_bar) and close > mss_tgt_h
+    l = line.new(mss_tgt_h_bar, mss_tgt_h, bar_index, mss_tgt_h,
+         color=color.red, width=1, style=line.style_dashed)
+    int   mid_bar_h = math.round((mss_tgt_h_bar + bar_index) / 2)
+    lb = label.new(mid_bar_h, mss_tgt_h, '+𝑴𝑺𝑺',
+         color=color.new(#000000, 100), textcolor=color.rgb(0, 0, 0),
+         style=label.style_label_down, size=size.small)
+    array.push(mss_lines,      l)
+    array.push(mss_labels,     lb)
+    array.push(mss_inv_levels, mss_tgt_h_inv)
+    array.push(mss_is_bulls,   true)
+    // Checklist: chỉ thêm khi setup hiện tại còn sống và cùng hướng (giống CISD)
+    if cl_active and range_bull
+        array.push(cl_texts, '+𝑴𝑺𝑺')
+        array.push(cl_colors, color.red)
+        array.push(cl_pda_type, 6)
+        array.push(cl_pda_index, array.size(mss_lines) - 1)
+    mss_tgt_h := na
+    mss_tgt_h_bar := na
+
+// -MSS: close đóng thân phá xuống ITL đã ghi nhớ
+if not na(mss_tgt_l) and not na(mss_tgt_l_bar) and close < mss_tgt_l
+    l = line.new(mss_tgt_l_bar, mss_tgt_l, bar_index, mss_tgt_l,
+         color=color.red, width=1, style=line.style_dashed)
+    int   mid_bar_l = math.round((mss_tgt_l_bar + bar_index) / 2)
+    lb = label.new(mid_bar_l, mss_tgt_l, '-𝑴𝑺𝑺',
+         color=color.new(#000000, 100), textcolor=color.rgb(0, 0, 0),
+         style=label.style_label_up, size=size.small)
+    array.push(mss_lines,      l)
+    array.push(mss_labels,     lb)
+    array.push(mss_inv_levels, mss_tgt_l_inv)
+    array.push(mss_is_bulls,   false)
+    // Checklist: chỉ thêm khi setup hiện tại còn sống và cùng hướng (giống CISD)
+    if cl_active and not range_bull
+        array.push(cl_texts, '-𝑴𝑺𝑺')
+        array.push(cl_colors, color.red)
+        array.push(cl_pda_type, 6)
+        array.push(cl_pda_index, array.size(mss_lines) - 1)
+    mss_tgt_l := na
+    mss_tgt_l_bar := na
+
+// ══════════════════════════════════════════
+// INVALIDATE MSS
+// ══════════════════════════════════════════
+if array.size(mss_lines) > 0
+    for i = array.size(mss_lines) - 1 to 0 by 1
+        float inv     = array.get(mss_inv_levels, i)
+        bool  is_bull = array.get(mss_is_bulls,   i)
+        if is_bull ? low < inv : high > inv
+            line.delete(array.get(mss_lines,  i))
+            label.delete(array.get(mss_labels, i))
+            array.remove(mss_lines,      i)
+            array.remove(mss_labels,     i)
+            array.remove(mss_inv_levels, i)
+            array.remove(mss_is_bulls,   i)
+
+// ══════════════════════════════════════════
+// NDOG SETTINGS + STATE
+// (Đặt TRƯỚC phần phát hiện FVG để NDOG của nến hiện tại được tạo xong
+//  trước khi FVG detection chạy, tránh tạo FVG trùng lên chính gap NDOG)
+// ══════════════════════════════════════════
+ndog_enabled = input.bool(true, 'Hiển thị NDOG', group = 'NDOG')
+ndog_col     = input.color(color.new(#FF6D00, 0), 'Màu NDOG', group = 'NDOG')
+ndog_style   = input.string('Nét liền', 'Kiểu line NDOG', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'NDOG', tooltip = 'Đổi kiểu vẽ của hai đường High và Low. Riêng đường CE (đường giữa) luôn là nét đứt mảnh, không đổi được.')
+ndog_ls      = ln_style(ndog_style)
+// 5 ô tick chọn từng NDOG (9/8/2026) — mirror của NWOG, cũng đặt tên theo vị trí
+// tương đối (xem chú thích dài ở nhóm NWOG về việc không nhét được ngày vào tên ô).
+// NDOG bị xoá sạch mỗi đầu tuần nên thực tế thường chỉ có 3-4 cái (thứ Ba→thứ Sáu);
+// hai ô cuối sẽ không ứng với gì ở đầu tuần.
+ndog_s1 = input.bool(true, 'NDOG mới nhất', group = 'NDOG', tooltip = 'Chọn từng phiên muốn thấy, tính lùi từ cái mới nhất. Tên ô theo vị trí tương đối nên luôn đúng, không cần cập nhật. NDOG bị xoá hết mỗi đầu tuần nên thường chỉ có 3-4 cái — hai ô cuối hay không ứng với gì. Bỏ tick chỉ giấu đi, không xoá và không ảnh hưởng tính toán. Ngày cụ thể xem trên nhãn cạnh đường (vd "NDOG H 7 Aug").')
+ndog_s2 = input.bool(true, 'NDOG phiên trước', group = 'NDOG')
+ndog_s3 = input.bool(true, 'NDOG 2 phiên trước', group = 'NDOG')
+ndog_s4 = input.bool(true, 'NDOG 3 phiên trước', group = 'NDOG')
+ndog_s5 = input.bool(true, 'NDOG 4 phiên trước', group = 'NDOG')
+
+var array<line>  ndog_high_lines = array.new<line>()
+var array<line>  ndog_low_lines  = array.new<line>()
+var array<line>  ndog_ce_lines   = array.new<line>()
+var array<label> ndog_high_lbls  = array.new<label>()
+var array<label> ndog_low_lbls   = array.new<label>()
+var array<label> ndog_ce_lbls    = array.new<label>()
+var array<float> ndog_h_vals     = array.new<float>()
+var array<float> ndog_l_vals     = array.new<float>()
+var float prev_day_close = na
+
+// Sang tuần mới → xóa hết NDOG
+if is_new_week
+    if array.size(ndog_high_lines) > 0
+        for i = 0 to array.size(ndog_high_lines) - 1 by 1
+            line.delete(array.get(ndog_high_lines, i))
+            line.delete(array.get(ndog_low_lines,  i))
+            line.delete(array.get(ndog_ce_lines,   i))
+            label.delete(array.get(ndog_high_lbls, i))
+            label.delete(array.get(ndog_low_lbls,  i))
+            label.delete(array.get(ndog_ce_lbls,   i))
+    array.clear(ndog_high_lines)
+    array.clear(ndog_low_lines)
+    array.clear(ndog_ce_lines)
+    array.clear(ndog_high_lbls)
+    array.clear(ndog_low_lbls)
+    array.clear(ndog_ce_lbls)
+    array.clear(ndog_h_vals)
+    array.clear(ndog_l_vals)
+
+// Ngày mới → tạo NDOG mới
+// (bỏ qua ngày đầu tuần: gap mở tuần là NWOG, không tạo NDOG trùng vị trí —
+//  NDOG đầu tiên của tuần chỉ xuất hiện sau NWOG 1 ngày)
+if is_new_day and not is_new_week and not na(prev_day_close) and ndog_enabled
+    ndog_high = math.max(prev_day_close, open)
+    ndog_low  = math.min(prev_day_close, open)
+    if ndog_high != ndog_low
+        ndog_ce   = math.avg(ndog_high, ndog_low)
+        date_str  = bold_day(dayofmonth) + ' ' + bold_month(month)
+
+        lh  = line.new(bar_index, ndog_high, bar_index + ext, ndog_high, color = ndog_col, width = 2, style = ndog_ls)
+        ll  = line.new(bar_index, ndog_low,  bar_index + ext, ndog_low,  color = ndog_col, width = 2, style = ndog_ls)
+        lc  = line.new(bar_index, ndog_ce,   bar_index + ext, ndog_ce,   color = ndog_col, width = 1, style = line.style_dashed)
+
+        lbh = label.new(bar_index, ndog_high, '𝑵𝑫𝑶𝑮 𝑯 ' + date_str, color = color.new(#000000, 100), textcolor = ndog_col, style = label.style_label_lower_left, size = size.small)
+        lbl = label.new(bar_index, ndog_low,  '𝑵𝑫𝑶𝑮 𝑳 ' + date_str, color = color.new(#000000, 100), textcolor = ndog_col, style = label.style_label_upper_left, size = size.small)
+        lbc = label.new(bar_index, ndog_ce,   '𝑪𝑬 𝑵𝑫𝑶𝑮 '  + date_str, color = color.new(#000000, 100), textcolor = ndog_col, style = label.style_label_lower_left, size = size.small)
+
+        array.push(ndog_high_lines, lh)
+        array.push(ndog_low_lines,  ll)
+        array.push(ndog_ce_lines,   lc)
+        array.push(ndog_high_lbls,  lbh)
+        array.push(ndog_low_lbls,   lbl)
+        array.push(ndog_ce_lbls,    lbc)
+        array.push(ndog_h_vals,     ndog_high)
+        array.push(ndog_l_vals,     ndog_low)
+
+// Update extend mỗi bar
+if barstate.islast and ndog_enabled and array.size(ndog_high_lines) > 0
+    int ndog_cnt = array.size(ndog_high_lines)
+    for i = 0 to ndog_cnt - 1 by 1
+        // rank 1 = NDOG gần nhất. Mảng push về cuối nên phần tử cuối là mới nhất.
+        int ndog_rk = ndog_cnt - i
+        bool ndog_vis = ndog_rk == 1 ? ndog_s1 : ndog_rk == 2 ? ndog_s2 : ndog_rk == 3 ? ndog_s3 : ndog_rk == 4 ? ndog_s4 : ndog_rk == 5 ? ndog_s5 : false
+        color ndog_c = ndog_vis ? ndog_col : color.new(ndog_col, 100)
+        line.set_color(array.get(ndog_high_lines, i), ndog_c)
+        line.set_color(array.get(ndog_low_lines,  i), ndog_c)
+        line.set_color(array.get(ndog_ce_lines,   i), ndog_c)
+        label.set_textcolor(array.get(ndog_high_lbls, i), ndog_c)
+        label.set_textcolor(array.get(ndog_low_lbls,  i), ndog_c)
+        label.set_textcolor(array.get(ndog_ce_lbls,   i), ndog_c)
+        line.set_x2(array.get(ndog_high_lines, i), bar_index + ext)
+        line.set_x2(array.get(ndog_low_lines,  i), bar_index + ext)
+        line.set_x2(array.get(ndog_ce_lines,   i), bar_index + ext)
+        label.set_x(array.get(ndog_high_lbls,  i), bar_index + ext)
+        label.set_x(array.get(ndog_low_lbls,   i), bar_index + ext)
+        label.set_x(array.get(ndog_ce_lbls,    i), bar_index + ext)
+
+prev_day_close := close
+
+// ══════════════════════════════════════════
+// LƯU TRỮ FVG
+// ══════════════════════════════════════════
+var array<float> nwog_h_vals = array.new<float>()
+var array<float> nwog_l_vals = array.new<float>()
+var array<box> fvg_boxes = array.new<box>()
+var array<line> fvg_ces = array.new<line>()
+var array<float> fvg_tops = array.new<float>()
+var array<float> fvg_bots = array.new<float>()
+var array<bool> fvg_bulls = array.new<bool>()
+var array<bool> fvg_filled = array.new<bool>()
+var array<int> fvg_bars = array.new<int>()
+var array<int> fvg_hit_count = array.new<int>()
+// 🔴 26/11/2026: `fvg_in_cl` la state CHET (ghi 4 cho, khong noi nao doc) -> da xoa.
+// Thay bang `fvg_open`: index cua cac FVG CHUA chet. Vong quet moi bar chi duyet
+// danh sach nay, thay cho watermark `fvg_scan_from` cu — watermark do VO DUNG khi
+// `auto_ext` = true (FVG khong het han theo tuoi nen mot FVG cu khong bao gio bi duc
+// se ghim watermark o index thap vinh vien).
+var array<int> fvg_open = array.new<int>()
+var array<int> fvg_born_sweep = array.new<int>()
+var array<float> fvg_inv_lvl = array.new<float>()
+
+// ══════════════════════════════════════════
+// PHÁT HIỆN FVG
+// ══════════════════════════════════════════
+bull_gap_size = low[0] - high[2]
+bear_gap_size = low[2] - high[0]
+// Không tạo FVG khi 3 nến vắt qua break phiên (16:59→18:00 ET hằng ngày /
+// weekend): gap mở phiên là NDOG/NWOG, không phải FVG 3 nến liên tiếp
+bool fvg_session_break = is_new_day or is_new_day[1]
+is_fvg_bull = bull_gap_size >= min_gap * px_unit and not fvg_session_break
+is_fvg_bear = bear_gap_size >= min_gap * px_unit and not fvg_session_break
+
+
+// (2026-07-13: BỎ filter "CE nằm trong NWOG/NDOG thì bỏ FVG" — NWOG lớn (vd 14 Jun
+//  423 pts) nuốt trọn vùng giá, chặn nhầm mọi FVG hợp lệ hàng tuần liền.
+//  Chống trùng gap mở phiên đã có fvg_session_break lo.)
+if is_fvg_bull
+    top = low[0]
+    bot = high[2]
+    ce = math.avg(top, bot)
+    b = box.new(bar_index - 2, top, bar_index + ext, bot, border_color = color.new(#4CAF50, 100), bgcolor = fvg_bull_col)
+    l = show_ce ? line.new(bar_index - 2, ce, bar_index + ext, ce, color = color.rgb(0, 0, 0), width = 1, style = line.style_solid) : na
+    array.push(fvg_boxes, b)
+    array.push(fvg_ces, l)
+    array.push(fvg_tops, top)
+    array.push(fvg_bots, bot)
+    array.push(fvg_bulls, true)
+    array.push(fvg_filled, false)
+    array.push(fvg_bars, bar_index)
+    array.push(fvg_hit_count, 0)
+    array.push(fvg_open, array.size(fvg_boxes) - 1)
+    array.push(fvg_born_sweep, -1)
+    array.push(fvg_inv_lvl, na)
+    if cl_active and price_in_range(ce) and range_bull
+        array.push(cl_texts, '+𝑭𝑽𝑮')
+        array.push(cl_colors, color.new(#4CAF50, 0))
+        array.push(cl_pda_type, 3)
+        array.push(cl_pda_index, array.size(fvg_boxes) - 1)
+
+if is_fvg_bear
+    top = low[2]
+    bot = high[0]
+    ce = math.avg(top, bot)
+    b = box.new(bar_index - 2, top, bar_index + ext, bot, border_color = color.new(#F23645, 100), bgcolor = fvg_bear_col)
+    l = show_ce ? line.new(bar_index - 2, ce, bar_index + ext, ce, color = color.rgb(0, 0, 0), width = 1, style = line.style_solid) : na
+    array.push(fvg_boxes, b)
+    array.push(fvg_ces, l)
+    array.push(fvg_tops, top)
+    array.push(fvg_bots, bot)
+    array.push(fvg_bulls, false)
+    array.push(fvg_filled, false)
+    array.push(fvg_bars, bar_index)
+    array.push(fvg_hit_count, 0)
+    array.push(fvg_open, array.size(fvg_boxes) - 1)
+    array.push(fvg_born_sweep, -1)
+    array.push(fvg_inv_lvl, na)
+    if cl_active and price_in_range(ce) and not range_bull
+        array.push(cl_texts, '-𝑭𝑽𝑮')
+        array.push(cl_colors, color.new(#F23645, 0))
+        array.push(cl_pda_type, 3)
+        array.push(cl_pda_index, array.size(fvg_boxes) - 1)
+
+// ══════════════════════════════════════════
+// KIỂM TRA FILL → IFVG → XÓA
+// ══════════════════════════════════════════
+// Mảng fvg_* KHÔNG BAO GIỜ bị array.remove (cl_pda_index tham chiếu theo index) nên chúng
+// chỉ dài thêm theo lịch sử. Watermark bỏ qua tiền tố các FVG đã đóng để vòng quét mỗi bar
+// không phình theo số nến đã chạy.
+if array.size(fvg_open) > 0
+    for _k = array.size(fvg_open) - 1 to 0 by 1
+        int i = array.get(fvg_open, _k)
+        if not array.get(fvg_filled, i)
+            top = array.get(fvg_tops, i)
+            bot = array.get(fvg_bots, i)
+            is_bull = array.get(fvg_bulls, i)
+            b = array.get(fvg_boxes, i)
+            l = array.get(fvg_ces, i)
+            bar_born = array.get(fvg_bars, i)
+            hit_count = array.get(fvg_hit_count, i)
+            max_right = bar_born + ext
+            filled = is_bull ? close < bot : close > top
+            if filled and hit_count == 0
+                box.set_bgcolor(b, ifvg_col)
+                box.set_border_color(b, color.new(#7E57C2, 100))
+                if not na(l)
+                    line.set_color(l, color.new(#7E57C2, 0))
+                array.set(fvg_hit_count, i, 1)
+                array.set(fvg_born_sweep, i, range_start_bar)
+                array.set(fvg_inv_lvl, i, range_bull ? range_low : range_high)
+                box.set_right(b, bar_index + ext)
+                if not na(l)
+                    line.set_x2(l, bar_index + ext)
+                bool fvg_born_before_sweep = array.get(fvg_bars, i) <= range_start_bar
+                bool direction_ok = range_bull ? not is_bull : is_bull
+// Xóa FVG entry cũ khi chuyển thành IFVG
+                if array.size(cl_texts) > 0
+                    for k = array.size(cl_texts) - 1 to 0 by 1
+                        if array.get(cl_pda_type, k) == 3 and array.get(cl_pda_index, k) == i
+                            array.remove(cl_texts, k)
+                            array.remove(cl_colors, k)
+                            array.remove(cl_pda_type, k)
+                            array.remove(cl_pda_index, k)
+                if cl_active and fvg_born_before_sweep and direction_ok
+                    array.push(cl_texts, '𝑰𝑭𝑽𝑮')
+                    array.push(cl_colors, color.new(#7E57C2, 0))
+                    array.push(cl_pda_type, 4)
+                    array.push(cl_pda_index, i)
+            // MỚI
+            else if hit_count == 1
+                int born_sweep = array.get(fvg_born_sweep, i)
+                float inv = array.get(fvg_inv_lvl, i)
+                bool new_sweep = na(born_sweep) ? not na(range_start_bar) : range_start_bar != born_sweep
+                bool inv_hit = not na(inv) and (range_bull ? close < inv : close > inv)
+                // IFVG BỊ ĐỤC LẠI (8/8/2026) — điều kiện xóa THÊM, không thay cái nào.
+                // Gương đúng của lúc nó thành IFVG: gap tăng bị đóng body xuống dưới `bot`
+                // mới thành IFVG (giờ đóng vai kháng cự) → đóng body lên trên `top` là hết
+                // hiệu lực. Gap giảm thì ngược lại. Vì chỉ THÊM nên tuổi thọ IFVG chỉ ngắn
+                // đi, không có tín hiệu mới nào sinh ra.
+                bool pierced = is_bull ? close > top : close < bot
+                if new_sweep or inv_hit or pierced
+                    box.delete(b)
+                    if not na(l)
+                        line.delete(l)
+                    array.set(fvg_filled, i, true)
+                    array.remove(fvg_open, _k)
+                else if auto_ext
+                    if barstate.islast
+                        box.set_right(b, bar_index + ext)
+                        if not na(l)
+                            line.set_x2(l, bar_index + ext)
+                else if bar_index <= max_right
+                    if barstate.islast
+                        box.set_right(b, max_right)
+                        if not na(l)
+                            line.set_x2(l, max_right)
+                else
+                    box.delete(b)
+                    if not na(l)
+                        line.delete(l)
+                    array.set(fvg_filled, i, true)
+                    array.remove(fvg_open, _k)
+            else if auto_ext
+                if barstate.islast
+                    box.set_right(b, bar_index + ext)
+                    if not na(l)
+                        line.set_x2(l, bar_index + ext)
+            else if bar_index <= max_right
+                if barstate.islast
+                    box.set_right(b, max_right)
+                    if not na(l)
+                        line.set_x2(l, max_right)
+            else
+                array.set(fvg_filled, i, true)
+                array.remove(fvg_open, _k)
+
+// ══════════════════════════════════════════
+// SYNC CHECKLIST
+// pda_type: 0=sweep, 1=cisd, 2=bb, 3=fvg, 4=ifvg, 5=smt, 6=mss
+// ══════════════════════════════════════════
+if array.size(cl_texts) > 0
+    for i = array.size(cl_texts) - 1 to 0 by 1
+        pda_type = array.get(cl_pda_type, i)
+        pda_index = array.get(cl_pda_index, i)
+        should_remove = false
+        if pda_type == 1
+            should_remove := pda_index >= array.size(cisd_lines)
+            should_remove
+        if pda_type == 2
+            should_remove := pda_index >= array.size(bb_lines)
+            should_remove
+        if pda_type == 3
+            if pda_index >= array.size(fvg_boxes)
+                should_remove := true
+                should_remove
+            else
+                should_remove := array.get(fvg_filled, pda_index)
+                should_remove
+        if pda_type == 4
+            if pda_index >= array.size(fvg_boxes)
+                should_remove := true
+                should_remove
+            else
+                should_remove := array.get(fvg_filled, pda_index)
+                should_remove
+        if pda_type == 5
+            if pda_index >= array.size(smt_inv_levels)
+                should_remove := true
+                should_remove
+            else
+                float inv = array.get(smt_inv_levels, pda_index)
+                bool is_bull = array.get(smt_is_bulls, pda_index)
+                should_remove := is_bull ? low < inv : high > inv
+                should_remove
+        if pda_type == 6
+            should_remove := pda_index >= array.size(mss_lines)
+            should_remove
+        if should_remove
+            array.remove(cl_texts, i)
+            array.remove(cl_colors, i)
+            array.remove(cl_pda_type, i)
+            array.remove(cl_pda_index, i)
+
+// ══════════════════════════════════════════
+// NHẬN DIỆN MODEL — 2022: sweep + FVG displacement + MSS trong cùng setup
+// (không ép thứ tự FVG/MSS: FVG displacement có thể sinh ngay sau nến phá vỡ MSS.
+//  FVG trong checklist luôn sinh SAU sweep hiện tại và cùng hướng → đủ điều kiện.
+//  m22_ok giữ qua các sweep sau đó; chỉ bị xóa khi sweep mới + CISD mới xác nhận
+//  (block CISD confirm). Re-latch mỗi bar để m22_sweep_bar luôn theo setup 2022
+//  mới nhất — setup mới cũng đủ FVG+MSS thì không bị CISD của chính nó xóa oan.)
+// ══════════════════════════════════════════
+if cl_active and array.size(cl_pda_type) > 0
+    bool m22_has_fvg = false
+    bool m22_has_mss = false
+    for k22 = 0 to array.size(cl_pda_type) - 1 by 1
+        int t22 = array.get(cl_pda_type, k22)
+        if t22 == 3
+            m22_has_fvg := true
+        if t22 == 6
+            m22_has_mss := true
+    if m22_has_fvg and m22_has_mss
+        m22_ok := true
+        m22_sweep_bar := range_start_bar
+        // Hướng model = hướng setup đang sống (SSL sweep → Long, BSL sweep → Short)
+        m22_is_bull := range_bull
+
+// ══════════════════════════════════════════
+// TÍN HIỆU 2022 MODEL — 3 biến dùng chung cho alert 'Model LONG/SHORT' (cuối file)
+// và cho Discord watcher qua plot 'MDL SIG'.
+// GỠ 21/7 (v44): 2 alertcondition '2022 Model LONG/SHORT' + 2 plot 'M22 SL'/'M22 TP'
+// — trùng chức năng với cặp 'Model LONG/SHORT', mà cặp đó còn có thêm Alert Filter và
+// dropdown chọn model. 2 alert live tạo 14/7 ghim pine_version 12 nên KHÔNG bị ảnh hưởng
+// (chạy tới hạn 14/8/2026); khi hết hạn thì tạo lại bằng 'Model LONG/SHORT'.
+// ══════════════════════════════════════════
+bool  m22_alert_new = m22_ok and not m22_ok[1]
+float m22_alert_sl  = m22_is_bull ? range_low : range_high
+float m22_alert_tp  = not na(m22_alert_sl) ? close + (m22_is_bull ? 2 : -2) * math.abs(close - m22_alert_sl) : na
+
+
+// ══════════════════════════════════════════
+// PTS BRACKET DISPLAY
+// ══════════════════════════════════════════
+if not na(sweep_ref_price)
+    // Update extreme liên tục cho đến khi lock
+    if not sweep_ref_locked
+        if range_bull
+            if low < sweep_ref_price
+                sweep_ref_price := low
+        else
+            if high > sweep_ref_price
+                sweep_ref_price := high
+
+    // Vẽ line và label
+    if not na(pts_line_r)
+        line.delete(pts_line_r)
+    if not na(pts_label)
+        label.delete(pts_label)
+
+    float pts = math.abs(close - sweep_ref_price)
+    float mid = math.avg(sweep_ref_price, close)
+    int rx = bar_index + 5
+
+    pts_line_r := line.new(rx, sweep_ref_price, rx, close, color = color.rgb(0, 0, 0), width = 1, style = line.style_dashed)
+    pts_label  := label.new(rx, mid, str.tostring(math.round(pts / px_unit)) + px_unit_txt, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_left, size = size.normal)
+
+// ══════════════════════════════════════════
+// CHECKLIST TABLE
+// ══════════════════════════════════════════
+max_rows = 9
+total_rows = 1 + max_rows
+var table checklist = table.new(position.middle_left, 1, total_rows, bgcolor = color.white, border_color = color.gray, border_width = 1, frame_color = color.gray, frame_width = 1)
+
+if barstate.islast
+    table.cell(checklist, 0, 0, '  𝑺𝒆𝒕𝒖𝒑 𝑪𝒉𝒆𝒄𝒌𝒍𝒊𝒔𝒕  ', text_color = color.white, text_size = size.normal, bgcolor = color.new(#2962FF, 20))
+
+    // PDA dùng tối đa 8 hàng đầu; hàng cuối dành riêng cho tên model
+    for r = 0 to max_rows - 2 by 1
+        if r < array.size(cl_texts)
+            table.cell(checklist, 0, r + 1, '  ' + array.get(cl_texts, r) + '  ', text_color = array.get(cl_colors, r), text_size = size.normal, bgcolor = color.white)
+        else
+            table.cell(checklist, 0, r + 1, '', text_color = color.white, text_size = size.normal, bgcolor = color.white)
+    // Hàng cuối: tên model nhận diện được (2022 = sweep + FVG displacement + MSS).
+    // Hiển thị theo m22_ok (không cần cl_active) — giữ tên tới khi sweep mới + CISD mới
+    // Kèm khung thời gian (user yêu cầu 16/7): 30S→30s, 1..59→Xm, 60/120/240→Xh, D/W giữ nguyên
+    string m22_tf_txt = timeframe.isseconds ? str.tostring(timeframe.multiplier) + 's' : timeframe.isminutes ? (timeframe.multiplier >= 60 and timeframe.multiplier % 60 == 0 ? str.tostring(timeframe.multiplier / 60) + 'h' : str.tostring(timeframe.multiplier) + 'm') : timeframe.period
+    table.cell(checklist, 0, total_rows - 1, m22_ok ? '  2022 Model (' + m22_tf_txt + ') (' + (m22_is_bull ? 'Long' : 'Short') + ')  ' : '', text_color = m22_is_bull ? color.new(#089981, 0) : color.new(#F23645, 0), text_size = size.normal, bgcolor = color.white)
+
+// ══════════════════════════════════════════
+// LẤY DỮ LIỆU INSTRUMENT 2
+// ══════════════════════════════════════════
+[s2_high, s2_low] = request.security(smt_symbol2, timeframe.period, [high, low])
+
+// ══════════════════════════════════════════
+// PIVOT CỦA CẢ 2 INSTRUMENT (dùng fixnan)
+// ══════════════════════════════════════════
+ph1 = fixnan(ta.pivothigh(high,    smt_lb, smt_lb))
+pl1 = fixnan(ta.pivotlow (low,     smt_lb, smt_lb))
+ph2 = fixnan(ta.pivothigh(s2_high, smt_lb, smt_lb))
+pl2 = fixnan(ta.pivotlow (s2_low,  smt_lb, smt_lb))
+
+ph1_new = ph1 != ph1[1]
+pl1_new = pl1 != pl1[1]
+ph2_new = ph2 != ph2[1]
+pl2_new = pl2 != pl2[1]
+
+var int   last_ph1_bar = na
+var float last_ph1_val = na
+var int   last_ph2_bar = na
+var float last_ph2_val = na
+
+var int   last_pl1_bar = na
+var float last_pl1_val = na
+var int   last_pl2_bar = na
+var float last_pl2_val = na
+
+// Pivot trước đó để so sánh HH/LH/HL/LL
+var float prev_ph1_val = na
+var int   prev_ph1_bar = na
+var float prev_ph2_val = na
+var int   prev_ph2_bar = na
+var float prev_pl1_val = na
+var int   prev_pl1_bar = na
+var float prev_pl2_val = na
+var int   prev_pl2_bar = na
+
+var bool  smt_high_drawn = false
+var bool  smt_low_drawn  = false
+
+// ══════════════════════════════════════════
+// DETECT SMT
+// ══════════════════════════════════════════
+if smt_enabled
+    if ph1_new
+        if not na(last_ph1_val)
+            prev_ph1_val := last_ph1_val
+            prev_ph1_bar := last_ph1_bar
+        last_ph1_val := ph1
+        last_ph1_bar := bar_index - smt_lb
+
+    if ph2_new
+        if not na(last_ph2_val)
+            prev_ph2_val := last_ph2_val
+            prev_ph2_bar := last_ph2_bar
+        last_ph2_val := ph2
+        last_ph2_bar := bar_index - smt_lb
+
+    if pl1_new
+        if not na(last_pl1_val)
+            prev_pl1_val := last_pl1_val
+            prev_pl1_bar := last_pl1_bar
+        last_pl1_val := pl1
+        last_pl1_bar := bar_index - smt_lb
+
+    if pl2_new
+        if not na(last_pl2_val)
+            prev_pl2_val := last_pl2_val
+            prev_pl2_bar := last_pl2_bar
+        last_pl2_val := pl2
+        last_pl2_bar := bar_index - smt_lb
+
+    // CHECK -SMT (swing high divergence)
+    // Điều kiện: cả 2 instrument đều có pivot high, trong vòng smt_lb bars, chưa vẽ
+    bool highs_close = not na(last_ph1_bar) and not na(last_ph2_bar) and
+         not na(prev_ph1_val) and not na(prev_ph2_val) and
+         not na(prev_ph1_bar) and not na(prev_ph2_bar) and
+         math.abs(last_ph1_bar - last_ph2_bar) <= smt_lb and
+         math.abs(prev_ph1_bar - prev_ph2_bar) <= smt_lb
+    if highs_close and not smt_high_drawn
+        bool inst1_hh = last_ph1_val > prev_ph1_val
+        bool inst1_lh = last_ph1_val < prev_ph1_val
+        bool inst2_hh = last_ph2_val > prev_ph2_val
+        bool inst2_lh = last_ph2_val < prev_ph2_val
+        bool divergence_high = (inst1_hh and inst2_lh) or (inst1_lh and inst2_hh)
+        if divergence_high
+            int   x1    = prev_ph1_bar
+            int   x2    = last_ph1_bar
+            float y1    = prev_ph1_val
+            float y2    = last_ph1_val
+            float inv   = math.max(last_ph1_val, prev_ph1_val)
+            int   lbl_x = math.round((x1 + x2) / 2)
+            float lbl_y = inv
+
+            l1 = line.new(x1, y1, x2, y2,
+                 color = color.rgb(0, 0, 0), width = 1, style = line.style_dashed)
+            lb = label.new(lbl_x, lbl_y, '-𝑺𝑴𝑻',
+                 color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0),
+                 style = label.style_label_lower_left, size = size.normal)
+
+            array.push(smt_lines,      l1)
+            array.push(smt_labels,     lb)
+            array.push(smt_inv_levels, inv)
+            array.push(smt_is_bulls,   false)
+            array.push(smt_val1,       prev_ph1_val)
+            array.push(smt_val2,       last_ph1_val)
+
+            if cl_active and not range_bull
+                array.push(cl_texts,     '-𝑺𝑴𝑻')
+                array.push(cl_colors,    color.rgb(0, 0, 0))
+                array.push(cl_pda_type,  5)
+                array.push(cl_pda_index, array.size(smt_inv_levels) - 1)
+
+            smt_high_drawn := true
+
+    // CHECK +SMT (swing low divergence)
+    bool lows_close = not na(last_pl1_bar) and not na(last_pl2_bar) and
+         not na(prev_pl1_val) and not na(prev_pl2_val) and
+         not na(prev_pl1_bar) and not na(prev_pl2_bar) and
+         math.abs(last_pl1_bar - last_pl2_bar) <= smt_lb and
+         math.abs(prev_pl1_bar - prev_pl2_bar) <= smt_lb
+    if lows_close and not smt_low_drawn
+        bool inst1_hl = last_pl1_val > prev_pl1_val
+        bool inst1_ll = last_pl1_val < prev_pl1_val
+        bool inst2_hl = last_pl2_val > prev_pl2_val
+        bool inst2_ll = last_pl2_val < prev_pl2_val
+        bool divergence_low = (inst1_hl and inst2_ll) or (inst1_ll and inst2_hl)
+        if divergence_low
+            int   x1    = prev_pl1_bar
+            int   x2    = last_pl1_bar
+            float y1    = prev_pl1_val
+            float y2    = last_pl1_val
+            float inv   = math.min(last_pl1_val, prev_pl1_val)
+            int   lbl_x = math.round((x1 + x2) / 2)
+            float lbl_y = inv
+
+            l1 = line.new(x1, y1, x2, y2,
+                 color = color.rgb(0, 0, 0), width = 1, style = line.style_dashed)
+            lb = label.new(lbl_x, lbl_y, '+𝑺𝑴𝑻',
+                 color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0),
+                 style = label.style_label_upper_left, size = size.normal)
+
+            array.push(smt_lines,      l1)
+            array.push(smt_labels,     lb)
+            array.push(smt_inv_levels, inv)
+            array.push(smt_is_bulls,   true)
+            array.push(smt_val1,       prev_pl1_val)
+            array.push(smt_val2,       last_pl1_val)
+
+            if cl_active and range_bull
+                array.push(cl_texts,     '+𝑺𝑴𝑻')
+                array.push(cl_colors,    color.rgb(0, 0, 0))
+                array.push(cl_pda_type,  5)
+                array.push(cl_pda_index, array.size(smt_inv_levels) - 1)
+
+            smt_low_drawn := true
+
+// ══════════════════════════════════════════
+// INVALIDATE SMT
+// ══════════════════════════════════════════
+if array.size(smt_inv_levels) > 0
+    for i = array.size(smt_inv_levels) - 1 to 0 by 1
+        bool  is_bull = array.get(smt_is_bulls, i)
+        float v1      = array.get(smt_val1, i)
+        float v2      = array.get(smt_val2, i)
+        bool invalidated = is_bull ? low < math.min(v1, v2) : high > math.max(v1, v2)
+        if invalidated
+            line.delete(array.get(smt_lines,  i))
+            label.delete(array.get(smt_labels, i))
+            array.remove(smt_lines,      i)
+            array.remove(smt_labels,     i)
+            array.remove(smt_inv_levels, i)
+            array.remove(smt_is_bulls,   i)
+            array.remove(smt_val1,       i)
+            array.remove(smt_val2,       i)
+            if is_bull
+                smt_low_drawn := false
+                last_pl1_val  := na
+                last_pl1_bar  := na
+                last_pl2_val  := na
+                last_pl2_bar  := na
+                prev_pl1_val  := na
+                prev_pl1_bar  := na
+                prev_pl2_val  := na
+                prev_pl2_bar  := na
+            else
+                smt_high_drawn := false
+                last_ph1_val   := na
+                last_ph1_bar   := na
+                last_ph2_val   := na
+                last_ph2_bar   := na
+                prev_ph1_val   := na
+                prev_ph1_bar   := na
+                prev_ph2_val   := na
+                prev_ph2_bar   := na
+
+
+// ══════════════════════════════════════════
+// NWOG SETTINGS
+// ══════════════════════════════════════════
+
+// ══════════════════════════════════════════
+// NWOG STATE
+// ══════════════════════════════════════════
+
+var array<line> nwog_high_lines = array.new<line>()
+var array<line> nwog_low_lines = array.new<line>()
+var array<line> nwog_ce_lines = array.new<line>()
+var array<label> nwog_high_lbls = array.new<label>()
+var array<label> nwog_low_lbls = array.new<label>()
+var array<label> nwog_ce_lbls = array.new<label>()
+var float prev_week_close = na
+
+var line  mo_line  = na
+var label mo_label = na
+
+var float org_open_price  = na
+var float org_close_price = na
+var int   org_start_bar   = na
+
+var line  org_line_0      = na
+var line  org_line_25     = na
+var line  org_line_50     = na
+var line  org_line_75     = na
+var line  org_line_100    = na
+
+var linefill org_lf_q0    = na
+var linefill org_lf_q1    = na
+var linefill org_lf_q2    = na
+var linefill org_lf_q3    = na
+
+var bool org_q0_filled = false
+var bool org_q1_filled = false
+var bool org_q2_filled = false
+var bool org_q3_filled = false
+var bool org_q0_top = false
+var bool org_q0_bot = false
+var bool org_q1_top = false
+var bool org_q1_bot = false
+var bool org_q2_top = false
+var bool org_q2_bot = false
+var bool org_q3_top = false
+var bool org_q3_bot = false
+var float org_p25 = na
+var float org_p50 = na
+var float org_p75 = na
+
+if nwog_enabled and is_new_week and not na(prev_week_close)
+    nwog_high = math.max(prev_week_close, open)
+    nwog_low = math.min(prev_week_close, open)
+    nwog_ce = math.avg(nwog_high, nwog_low)
+
+    d = dayofmonth
+    date_str = bold_day(dayofmonth) + ' ' + bold_month(month)
+
+    lh = line.new(bar_index, nwog_high, bar_index + ext, nwog_high, color = color.black, width = 3, style = nwog_ls)
+    ll = line.new(bar_index, nwog_low, bar_index + ext, nwog_low, color = color.black, width = 3, style = nwog_ls)
+    lc = line.new(bar_index, nwog_ce, bar_index + ext, nwog_ce, color = color.black, width = 1, style = line.style_dashed)
+
+    lbh = label.new(bar_index, nwog_high, '𝑵𝑾𝑶𝑮 𝑯𝒊𝒈𝒉 ' + date_str, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_lower_left, size = size.normal)
+    lbl = label.new(bar_index, nwog_low, '𝑵𝑾𝑶𝑮 𝑳𝒐𝒘 ' + date_str, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_upper_left, size = size.normal)
+    lbc = label.new(bar_index + ext, nwog_ce, '𝑪𝑬 𝑵𝑾𝑶𝑮 ' + date_str, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_lower_left, size = size.normal)
+
+    array.push(nwog_high_lines, lh)
+    array.push(nwog_low_lines, ll)
+    array.push(nwog_ce_lines, lc)
+    array.push(nwog_high_lbls, lbh)
+    array.push(nwog_low_lbls, lbl)
+    array.push(nwog_ce_lbls, lbc)
+    array.push(nwog_h_vals, nwog_high)
+    array.push(nwog_l_vals, nwog_low)
+
+    if array.size(nwog_high_lines) > 5
+        line.delete(array.shift(nwog_high_lines))
+        line.delete(array.shift(nwog_low_lines))
+        line.delete(array.shift(nwog_ce_lines))
+        label.delete(array.shift(nwog_high_lbls))
+        label.delete(array.shift(nwog_low_lbls))
+        label.delete(array.shift(nwog_ce_lbls))
+        array.shift(nwog_h_vals)
+        array.shift(nwog_l_vals)
+
+prev_week_close := close
+
+// Update lines và labels mỗi bar
+if barstate.islast and nwog_enabled and array.size(nwog_high_lines) > 0
+    int nwog_cnt = array.size(nwog_high_lines)
+    for i = 0 to nwog_cnt - 1 by 1
+        // rank 1 = NWOG gần nhất (phần tử cuối mảng); cái cũ nhất bị shift ở đầu.
+        int nwog_rk = nwog_cnt - i
+        bool nwog_vis = nwog_rk == 1 ? nwog_s1 : nwog_rk == 2 ? nwog_s2 : nwog_rk == 3 ? nwog_s3 : nwog_rk == 4 ? nwog_s4 : nwog_rk == 5 ? nwog_s5 : false
+        color nwog_c = nwog_vis ? color.black : color.new(color.black, 100)
+        line.set_color(array.get(nwog_high_lines, i), nwog_c)
+        line.set_color(array.get(nwog_low_lines, i), nwog_c)
+        line.set_color(array.get(nwog_ce_lines, i), nwog_c)
+        label.set_textcolor(array.get(nwog_high_lbls, i), nwog_c)
+        label.set_textcolor(array.get(nwog_low_lbls, i), nwog_c)
+        label.set_textcolor(array.get(nwog_ce_lbls, i), nwog_c)
+        line.set_x2(array.get(nwog_high_lines, i), bar_index + ext)
+        line.set_x2(array.get(nwog_low_lines, i), bar_index + ext)
+        line.set_x2(array.get(nwog_ce_lines, i), bar_index + ext)
+        label.set_x(array.get(nwog_high_lbls, i), bar_index + ext)
+        label.set_x(array.get(nwog_low_lbls, i), bar_index + ext)
+        label.set_x(array.get(nwog_ce_lbls, i), bar_index + ext)
+
+// ══════════════════════════════════════════
+// ORG + Midnight Open input
+// ══════════════════════════════════════════
+mo_enabled = input.bool(true, 'Hiển thị Midnight Open', group = 'Midnight Open')
+mo_col     = input.color(color.new(#FF6D00, 0), 'Màu Midnight Open', group = 'Midnight Open')
+org_enabled = input.bool(true, 'Hiển thị ORG', group = 'ORG')
+org_q0_col  = input.color(color.new(#2962FF, 85), 'Màu high ORG)',  group = 'ORG')
+org_q1_col  = input.color(color.new(#4CAF50, 85), 'Màu upper Quadrant)', group = 'ORG')
+org_q2_col  = input.color(color.new(#F23645, 85), 'Màu lower Quadrant)', group = 'ORG')
+org_q3_col  = input.color(color.new(#FF9800, 85), 'Màu low ORG)',group = 'ORG')
+org_line_col = input.color(color.new(#000000, 0), 'Màu line ORG',    group = 'ORG')
+
+// ══════════════════════════════════════════
+// ORG
+// ══════════════════════════════════════════
+is_reg_close = not na(time('1', '1614-1615:23456', 'America/New_York'))
+is_reg_open  = not na(time('1', '0930-0931:23456', 'America/New_York'))
+
+// Sang ngày mới (kể cả early close/holiday/rollover) → xóa hiển thị ORG cũ
+// LƯU Ý: không đụng org_open_price — giá trị này được ghi lúc 16:14 ET hôm
+// trước và phải sống sót qua ranh giới "ngày mới" để 09:30 sáng hôm sau vẫn
+// tạo được ORG mới. Chỉ xóa phần hiển thị + percentile + cờ trạng thái.
+if session_cleanup_trigger
+    if not na(org_line_0)
+        line.delete(org_line_0)
+        line.delete(org_line_25)
+        line.delete(org_line_50)
+        line.delete(org_line_75)
+        line.delete(org_line_100)
+    if not na(org_lf_q0)
+        linefill.delete(org_lf_q0)
+    if not na(org_lf_q1)
+        linefill.delete(org_lf_q1)
+    if not na(org_lf_q2)
+        linefill.delete(org_lf_q2)
+    if not na(org_lf_q3)
+        linefill.delete(org_lf_q3)
+    org_line_0   := na
+    org_line_25  := na
+    org_line_50  := na
+    org_line_75  := na
+    org_line_100 := na
+    org_lf_q0    := na
+    org_lf_q1    := na
+    org_lf_q2    := na
+    org_lf_q3    := na
+    org_p25      := na
+    org_p50      := na
+    org_p75      := na
+    org_close_price := na
+    org_start_bar    := na
+    org_q0_filled := false
+    org_q1_filled := false
+    org_q2_filled := false
+    org_q3_filled := false
+    org_q0_top := false
+    org_q0_bot := false
+    org_q1_top := false
+    org_q1_bot := false
+    org_q2_top := false
+    org_q2_bot := false
+    org_q3_top := false
+    org_q3_bot := false
+
+// Sang tuần mới → xóa hết ORG (Q0-Q3 line/linefill) hiển thị từ tuần trước
+if is_new_week
+    if not na(org_line_0)
+        line.delete(org_line_0)
+        line.delete(org_line_25)
+        line.delete(org_line_50)
+        line.delete(org_line_75)
+        line.delete(org_line_100)
+    if not na(org_lf_q0)
+        linefill.delete(org_lf_q0)
+    if not na(org_lf_q1)
+        linefill.delete(org_lf_q1)
+    if not na(org_lf_q2)
+        linefill.delete(org_lf_q2)
+    if not na(org_lf_q3)
+        linefill.delete(org_lf_q3)
+    org_line_0   := na
+    org_line_25  := na
+    org_line_50  := na
+    org_line_75  := na
+    org_line_100 := na
+    org_lf_q0    := na
+    org_lf_q1    := na
+    org_lf_q2    := na
+    org_lf_q3    := na
+    org_p25      := na
+    org_p50      := na
+    org_p75      := na
+    // KHÔNG xóa org_open_price ở đây (bug ORG thứ Hai, fix 2026-07-14):
+    // giá trị lưu từ 16:14 ET thứ Sáu phải sống qua open CN 18:00 để
+    // 09:30 sáng thứ Hai còn tạo được ORG (gap cuối tuần quan trọng nhất).
+
+// Lưu close của bar 16:14 ET
+if is_reg_close
+    org_open_price := close
+
+// Bar 09:30 ET → tạo ORG mới (chỉ bar ĐẦU TIÊN của phút 09:30 — khung giây có
+// nhiều bar cùng khớp cửa sổ 0930-0931, mỗi bar tạo 1 bộ line/linefill đè nhau)
+if is_reg_open and not is_reg_open[1] and not na(org_open_price)
+    org_close_price := open
+    org_start_bar   := bar_index
+
+    if org_enabled and org_close_price != org_open_price
+        float gap  = org_close_price - org_open_price
+        float p25  = org_open_price + gap * 0.25
+        float p50  = org_open_price + gap * 0.50
+        float p75  = org_open_price + gap * 0.75
+
+        org_q0_filled := false
+        org_q1_filled := false
+        org_q2_filled := false
+        org_q3_filled := false
+        org_q0_top := false
+        org_q0_bot := false
+        org_q1_top := false
+        org_q1_bot := false
+        org_q2_top := false
+        org_q2_bot := false
+        org_q3_top := false
+        org_q3_bot := false
+        org_p25 := p25
+        org_p50 := p50
+        org_p75 := p75
+
+        org_line_0   := line.new(bar_index, org_open_price,  bar_index + ext, org_open_price,  color = org_line_col, width = 1, style = line.style_solid)
+        org_line_25  := line.new(bar_index, p25,             bar_index + ext, p25,             color = org_line_col, width = 1, style = line.style_dotted)
+        org_line_50  := line.new(bar_index, p50,             bar_index + ext, p50,             color = org_line_col, width = 1, style = line.style_dashed)
+        org_line_75  := line.new(bar_index, p75,             bar_index + ext, p75,             color = org_line_col, width = 1, style = line.style_dotted)
+        org_line_100 := line.new(bar_index, org_close_price, bar_index + ext, org_close_price, color = org_line_col, width = 1, style = line.style_solid)
+
+        org_lf_q0 := linefill.new(org_line_0,   org_line_25,  color = org_q0_col)
+        org_lf_q1 := linefill.new(org_line_25,  org_line_50,  color = org_q1_col)
+        org_lf_q2 := linefill.new(org_line_50,  org_line_75,  color = org_q2_col)
+        org_lf_q3 := linefill.new(org_line_75,  org_line_100, color = org_q3_col)
+
+// Extend mỗi bar
+if barstate.islast and org_enabled and not na(org_line_0)
+    line.set_x2(org_line_0,   bar_index + ext)
+    line.set_x2(org_line_25,  bar_index + ext)
+    line.set_x2(org_line_50,  bar_index + ext)
+    line.set_x2(org_line_75,  bar_index + ext)
+    line.set_x2(org_line_100, bar_index + ext)
+
+
+
+// Fill check: mép trên/dưới mỗi quadrant qua math.max/min — đúng cho CẢ gap up
+// lẫn gap down (trước đây điều kiện viết theo gap up, gap down bị xóa background
+// ngay khi giá chớm vào quadrant thay vì phải đi xuyên qua)
+if org_enabled and not na(org_line_0) and not na(org_p25)
+    // Q0: org_open_price → org_p25
+    if not org_q0_filled
+        if high >= math.max(org_open_price, org_p25)
+            org_q0_top := true
+        if low <= math.min(org_open_price, org_p25)
+            org_q0_bot := true
+        if org_q0_top and org_q0_bot
+            org_q0_filled := true
+            linefill.delete(org_lf_q0)
+            org_lf_q0 := na
+
+    // Q1: org_p25 → org_p50
+    if not org_q1_filled
+        if high >= math.max(org_p25, org_p50)
+            org_q1_top := true
+        if low <= math.min(org_p25, org_p50)
+            org_q1_bot := true
+        if org_q1_top and org_q1_bot
+            org_q1_filled := true
+            linefill.delete(org_lf_q1)
+            org_lf_q1 := na
+
+    // Q2: org_p50 → org_p75
+    if not org_q2_filled
+        if high >= math.max(org_p50, org_p75)
+            org_q2_top := true
+        if low <= math.min(org_p50, org_p75)
+            org_q2_bot := true
+        if org_q2_top and org_q2_bot
+            org_q2_filled := true
+            linefill.delete(org_lf_q2)
+            org_lf_q2 := na
+
+    // Q3: org_p75 → org_close_price
+    if not org_q3_filled
+        if high >= math.max(org_p75, org_close_price)
+            org_q3_top := true
+        if low <= math.min(org_p75, org_close_price)
+            org_q3_bot := true
+        if org_q3_top and org_q3_bot
+            org_q3_filled := true
+            linefill.delete(org_lf_q3)
+            org_lf_q3 := na
+
+// ══════════════════════════════════════════
+// MIDNIGHT OPEN
+// ══════════════════════════════════════════
+is_midnight = not na(time('1', '0000-0001:23456', 'America/New_York'))
+
+if is_new_day
+    if not na(mo_line)
+        line.delete(mo_line)
+        mo_line := na
+    if not na(mo_label)
+        label.delete(mo_label)
+        mo_label := na
+
+if is_midnight and mo_enabled
+    if not na(mo_line)
+        line.delete(mo_line)
+    if not na(mo_label)
+        label.delete(mo_label)
+    mo_line  := line.new(bar_index, open, bar_index + ext, open, color = mo_col, width = 1, style = line.style_dotted)
+    mo_label := label.new(bar_index, open, 'Midnight Open', color = color.new(#000000, 100), textcolor = mo_col, style = label.style_label_lower_left, size = size.normal)
+
+if barstate.islast and mo_enabled and not na(mo_line)
+    line.set_x2(mo_line, bar_index + ext)
+    label.set_x(mo_label, bar_index + ext)
+
+// ══════════════════════════════════════════
+// ẨN/HIỆN SETUP CHECKLIST
+// Input khai báo CUỐI FILE (sau toàn bộ input.*() hiện có) để giữ nguyên id in_0..in_37;
+// table.clear chạy SAU khối vẽ bảng trong cùng bar → khi tắt, bảng biến mất hoàn toàn.
+// ══════════════════════════════════════════
+show_checklist = input.bool(true, 'Hiển thị Setup Checklist', group = 'Cài đặt')
+if barstate.islast and not show_checklist
+    table.clear(checklist, 0, 0, 0, total_rows - 1)
+
+// ══════════════════════════════════════════
+// ĐIỀU KIỆN ALERT — 2 loại alertcondition độc lập, đều qua Alert Filter (phiên + risk cap):
+// 1) 'Model LONG/SHORT' — theo model hoàn chỉnh (dropdown al_model; hiện có 2022.
+//    Thêm model mới (Súp rùa, Unicorn...): thêm option vào al_model + thêm nhánh tính
+//    mdl_sig/mdl_bull/mdl_sl/mdl_tp ở khối "Alert theo Model" bên dưới).
+// 2) 'PDA LONG/SHORT' — theo tổ hợp PDA tick bên dưới (setup hiện tại gom đủ TẤT CẢ
+//    ô đã tick trong checklist, 1 signal mỗi setup; không tick gì = báo mọi sweep).
+// Input khai báo CUỐI FILE (sau show_checklist) để giữ nguyên id in_0..in_38.
+// Alert chụp snapshot input lúc TẠO → nhiều config chạy song song, mỗi config 1 cặp alert.
+// Khối detect PDA (rcp_*) giữ ĐỒNG BỘ với strategy.
+// ══════════════════════════════════════════
+flt_sess_on  = input.bool(false, 'Chỉ báo trong phiên lọc', group = 'Alert Filter')
+flt_sess     = input.session('1800-2100', 'Phiên báo (giờ New York)', group = 'Alert Filter')
+flt_max_risk = input.float(0, 'Risk tối đa (points, 0 = tắt)', minval = 0, group = 'Alert Filter')
+al_model = input.string('2022', 'Model', options = ['2022'], group = 'Alert theo Model')
+rcp_cisd = input.bool(false, 'Cần CISD',  group = 'Alert theo PDA', tooltip = 'Các ô trong nhóm này ghép lại thành MỘT điều kiện: tick bao nhiêu ô thì setup phải có đủ bấy nhiêu thứ mới được báo. Không tick ô nào = setup nào cũng báo.')
+rcp_bb   = input.bool(false, 'Cần BB',   group = 'Alert theo PDA')
+rcp_fvg  = input.bool(true,  'Cần FVG',  group = 'Alert theo PDA')
+rcp_ifvg = input.bool(false, 'Cần IFVG', group = 'Alert theo PDA')
+rcp_smt  = input.bool(false, 'Cần SMT',  group = 'Alert theo PDA')
+rcp_mss  = input.bool(true,  'Cần MSS',  group = 'Alert theo PDA')
+
+bool rcp_present = false
+if cl_active and array.size(cl_pda_type) > 0
+    bool rp_cisd = false
+    bool rp_bb   = false
+    bool rp_fvg  = false
+    bool rp_ifvg = false
+    bool rp_smt  = false
+    bool rp_mss  = false
+    for krcp = 0 to array.size(cl_pda_type) - 1 by 1
+        int trcp = array.get(cl_pda_type, krcp)
+        rp_cisd := rp_cisd or trcp == 1
+        rp_bb   := rp_bb   or trcp == 2
+        rp_fvg  := rp_fvg  or trcp == 3
+        rp_ifvg := rp_ifvg or trcp == 4
+        rp_smt  := rp_smt  or trcp == 5
+        rp_mss  := rp_mss  or trcp == 6
+    rcp_present := (not rcp_cisd or rp_cisd) and (not rcp_bb or rp_bb) and (not rcp_fvg or rp_fvg) and (not rcp_ifvg or rp_ifvg) and (not rcp_smt or rp_smt) and (not rcp_mss or rp_mss)
+
+// 1 signal mỗi setup (đánh dấu range_start_bar đã dùng) — giống strategy
+var int rcp_fired_bar = na
+bool rcp_sig = false
+if rcp_present and not na(range_start_bar) and (na(rcp_fired_bar) or rcp_fired_bar != range_start_bar)
+    rcp_sig := true
+    rcp_fired_bar := range_start_bar
+
+bool flt_in_sess = not flt_sess_on or not na(time(timeframe.period, flt_sess, 'America/New_York'))
+
+// — Alert theo Model —
+bool  mdl_sig  = al_model == '2022' ? m22_alert_new : false
+bool  mdl_bull = m22_is_bull
+float mdl_sl   = m22_alert_sl
+float mdl_tp   = m22_alert_tp
+float mdl_risk = math.abs(close - mdl_sl)
+bool  mdl_ok   = mdl_sig and flt_in_sess and not na(mdl_sl) and mdl_risk > syminfo.mintick and (flt_max_risk == 0 or mdl_risk <= flt_max_risk)
+plot(mdl_sl, 'MDL SL', display = display.none, editable = false)
+plot(mdl_tp, 'MDL TP', display = display.none, editable = false)
+// 2 alertcondition 'Model LONG/SHORT' nằm ở CUỐI FILE (chuyển xuống 24/11/2026 vì bộ lọc
+// Premium/Discount; bộ lọc đã BỎ 25/11/2026 nhưng vẫn để alertcondition ở đó — chuyển chỗ
+// alertcondition không ảnh hưởng input/plot, di chuyển lại chỉ là rủi ro vô ích.
+
+// — Alert theo PDA —
+bool  pda_bull = range_bull
+float pda_sl   = pda_bull ? range_low : range_high
+float pda_risk = math.abs(close - pda_sl)
+float pda_tp   = not na(pda_sl) ? close + (pda_bull ? 2 : -2) * pda_risk : na
+bool  pda_ok   = rcp_sig and flt_in_sess and not na(pda_sl) and pda_risk > syminfo.mintick and (flt_max_risk == 0 or pda_risk <= flt_max_risk)
+plot(pda_sl, 'PDA SL', display = display.none, editable = false)
+plot(pda_tp, 'PDA TP', display = display.none, editable = false)
+// 2 alertcondition 'PDA LONG/SHORT' MOVED xuống CUỐI FILE — cần đứng sau nhóm ô tick
+// "Nguồn sweep" (khai báo cuối file sau discord_on để giữ nguyên id in_0..57).
+
+// ══════════════════════════════════════════
+// ẨN/HIỆN PDA (chỉ phần VẼ — logic detect/sweep/checklist/alert GIỮ NGUYÊN)
+// Input + khối ẩn khai báo CUỐI FILE (sau rcp_mss) để giữ nguyên id in_0..in_48.
+// Cơ chế: khi tắt, set màu trong suốt cho object đã vẽ — CHỈ chạy ở bar cuối
+// (barstate.islast, re-run mỗi tick realtime). Đủ phủ 100% vì mọi object còn trên
+// chart đều nằm trong arrays/var handles (mọi array.remove đều line.delete trước
+// → không có object mồ côi). KHÔNG chạy mỗi bar: script sát runtime limit,
+// bản chạy mỗi bar đã gây lỗi RE10110 "takes too long" khi toggle OFF.
+// Line/box vẫn TỒN TẠI để sweep-check đọc; bật lại → recalc → màu gốc phục hồi.
+// ══════════════════════════════════════════
+show_fvg  = input.bool(true, 'Hiển thị FVG',        group = 'Hiển thị PDA')
+show_ifvg = input.bool(true, 'Hiển thị IFVG',       group = 'Hiển thị PDA')
+show_liq  = input.bool(true, 'Hiển thị BSL/SSL',    group = 'Hiển thị PDA')
+show_cisd = input.bool(true, 'Hiển thị CISD',       group = 'Hiển thị PDA')
+show_bb   = input.bool(true, 'Hiển thị BB',         group = 'Hiển thị PDA')
+show_mss  = input.bool(true, 'Hiển thị MSS',        group = 'Hiển thị PDA')
+show_dhl  = input.bool(true, 'Hiển thị Daily H/L',  group = 'Hiển thị PDA')
+show_whl  = input.bool(true, 'Hiển thị Weekly H/L', group = 'Hiển thị PDA')
+
+// ── LỌC HIỂN THỊ — 3 ô khai báo ngay đây để nhóm Settings nằm liền dưới
+//    'Hiển thị PDA'; phần LOGIC nằm ở CUỐI FILE (phải chạy sau mọi khối
+//    pda_hide_* thì mới ghi đè được màu chúng đã đặt).
+vf_on   = input.bool(false, 'Bật lọc hiển thị', group = 'Lọc hiển thị', tooltip = 'Chỉ giấu bớt cho đỡ rối mắt, KHÔNG bỏ bớt tính toán: sweep, CISD, BB, MSS, checklist và alert vẫn chạy đầy đủ y như khi tắt ô này (khác hẳn việc hạ Look back ITH/ITL). Chỉ giấu hai thứ: gap thường và liquidity thường. IFVG, CISD, BB, MSS và các mốc phiên/Daily/Weekly/NWOG/NDOG/ATH luôn hiện.')
+vf_dist = input.float(0, 'Ẩn khi xa giá quá (điểm)', minval = 0, step = 5, group = 'Lọc hiển thị', tooltip = 'Cái nào cách giá hiện tại xa hơn số điểm này thì giấu đi. Với gap thì đo tới mép gần nhất, giá đang nằm trong gap coi như 0 điểm. Điền 0 = không dùng tiêu chí này.')
+vf_keep = input.int(0, 'Chỉ giữ N cái mới nhất', minval = 0, group = 'Lọc hiển thị', tooltip = 'Giữ lại bấy nhiêu cái mới nhất, cũ hơn thì giấu. Đếm riêng từng nhóm: gap thường một bên, liquidity thường một bên. Chỉ đếm những cái đã lọt qua ô khoảng cách ở trên. Điền 0 = không dùng tiêu chí này.')
+
+color pda_hid = color.new(color.black, 100)
+
+pda_hide_line(line _l) =>
+    if not na(_l)
+        line.set_color(_l, pda_hid)
+
+pda_hide_label(label _lb) =>
+    if not na(_lb)
+        label.set_color(_lb, pda_hid)
+        label.set_textcolor(_lb, pda_hid)
+
+pda_hide_lines(array<line> _ls) =>
+    if array.size(_ls) > 0
+        for _i = 0 to array.size(_ls) - 1 by 1
+            pda_hide_line(array.get(_ls, _i))
+
+pda_hide_labels(array<label> _lbs) =>
+    if array.size(_lbs) > 0
+        for _i = 0 to array.size(_lbs) - 1 by 1
+            pda_hide_label(array.get(_lbs, _i))
+
+// FVG / IFVG — phân biệt qua fvg_hit_count (0 = FVG, 1 = IFVG); CE line ẩn theo box
+if barstate.islast and (not show_fvg or not show_ifvg) and array.size(fvg_boxes) > 0
+    for i = 0 to array.size(fvg_boxes) - 1 by 1
+        if array.get(fvg_hit_count, i) == 1 ? not show_ifvg : not show_fvg
+            box _b = array.get(fvg_boxes, i)
+            if not na(_b)
+                box.set_bgcolor(_b, pda_hid)
+                box.set_border_color(_b, pda_hid)
+            pda_hide_line(array.get(fvg_ces, i))
+
+if barstate.islast and not show_liq
+    pda_hide_lines(liq_lines)
+    pda_hide_labels(liq_labels)
+
+if barstate.islast and not show_cisd
+    pda_hide_lines(cisd_lines)
+    pda_hide_labels(cisd_labels)
+
+if barstate.islast and not show_bb
+    pda_hide_lines(bb_lines)
+    pda_hide_labels(bb_labels)
+
+if barstate.islast and not show_mss
+    pda_hide_lines(mss_lines)
+    pda_hide_labels(mss_labels)
+
+if barstate.islast and not show_dhl
+    pda_hide_line(day_h_line)
+    pda_hide_line(day_l_line)
+    pda_hide_line(pday_h_line)
+    pda_hide_line(pday_l_line)
+    pda_hide_label(day_h_label)
+    pda_hide_label(day_l_label)
+    pda_hide_label(pday_h_label)
+    pda_hide_label(pday_l_label)
+
+if barstate.islast and not show_whl
+    pda_hide_line(week_h_line)
+    pda_hide_line(week_l_line)
+    pda_hide_line(pweek_h_line)
+    pda_hide_line(pweek_l_line)
+    pda_hide_label(week_h_label)
+    pda_hide_label(week_l_label)
+    pda_hide_label(pweek_h_label)
+    pda_hide_label(pweek_l_label)
+
+// ══════════════════════════════════════════
+// DISCORD ALERT — gộp 2 đường ra Discord vào chung 1 nhóm Settings
+//   (a) alert() động  → cho webhook của alert TradingView (cần gói trả phí + 2FA)
+//   (b) watcher local → watcher.js poll hidden plot 'MDL SIG'/'PDA SIG' qua CDP mỗi ~5s
+//       rồi POST thẳng Discord (chạy được trên gói free, cần TradingView đang mở).
+// Bật cả hai cùng lúc = mỗi tín hiệu về Discord HAI lần.
+// ⚠️ Webhook URL KHÔNG đặt được ở đây — Pine không có quyền gửi HTTP, TradingView chỉ
+// nhận địa chỉ gửi ở dialog Create Alert. Nhóm này chỉ quyết định NỘI DUNG tin nhắn.
+// ══════════════════════════════════════════
+al_on      = input.bool(true, 'Bật alert() động',           group = 'Discord Alert', tooltip = 'Bật để script tự bắn tín hiệu. Khi tạo alert trên TradingView, ở ô điều kiện chọn "Any alert() function call" là nhận được mọi tín hiệu chọn bên dưới. Link webhook dán trong bảng tạo alert, không dán ở đây.')
+al_long    = input.bool(true, 'Báo LONG',                   group = 'Discord Alert', inline = 'aldir')
+al_short   = input.bool(true, 'SHORT',                      group = 'Discord Alert', inline = 'aldir')
+al_src     = input.string('Cả hai', 'Nguồn alert', options = ['Cả hai', 'Model', 'PDA'], group = 'Discord Alert', tooltip = 'Chọn bên nào được phép bắn tín hiệu. Còn bắn lúc nào thì vẫn do hai nhóm "Alert theo Model" và "Alert theo PDA" quyết định.')
+al_json    = input.bool(true, 'Định dạng Discord (JSON)',   group = 'Discord Alert', tooltip = 'Bật nếu gửi sang Discord, vì Discord chỉ nhận tin nhắn đóng gói kiểu JSON. Tắt nếu chỉ xem thông báo trong app cho dễ đọc.')
+al_tag     = input.string('', 'Tag Discord (user/role ID)', group = 'Discord Alert', tooltip = 'Dán ID để Discord tag khi có tín hiệu. Tag một người: dán dãy số, ví dụ 123456789012345678. Tag cả nhóm: thêm dấu & phía trước, ví dụ &987654321. Bỏ trống = không tag ai.')
+al_prefix  = input.string('', 'Tiền tố message',            group = 'Discord Alert')
+discord_on = input.bool(true, 'Gửi signal cho Discord watcher', group = 'Discord Alert', tooltip = 'Đường gửi Discord thứ hai, chạy riêng và không liên quan ô alert() ở trên: chương trình watcher.js trên máy bạn đọc tín hiệu từ chart rồi tự gửi vào Discord. Tắt ô này thì watcher không còn thấy tín hiệu nào nữa.')
+// 2 plot 'MDL SIG' / 'MDL ENTRY' nằm cạnh 'PDA SIG' ở CUỐI FILE (chuyển xuống 24/11/2026).
+// watcher.js phân giải plot theo TÊN (`t === 'MDL SIG'`) nên thứ tự plot là an toàn.
+
+// ══════════════════════════════════════════
+// NGUỒN SWEEP + ALERT THEO PDA
+// 8 ô tick chọn liquidity nào được phép MỞ setup (nguồn của dòng đầu checklist).
+// Khác ô tick PDA: PDA là VÀ (setup phải gom đủ mọi ô tick), nguồn là HOẶC — mỗi setup
+// chỉ có đúng 1 nguồn, tick nhiều ô = chấp nhận bất kỳ nguồn nào trong số đó.
+// KHÔNG tick ô nào = nhận mọi nguồn (y như trước khi có tính năng này).
+// Input khai báo CUỐI FILE (sau discord_on) → id in_0..57 giữ nguyên, src_* = in_58..65.
+// alertcondition phải nằm sau input nên 2 dòng 'PDA LONG/SHORT' cũng chuyển xuống đây.
+// ══════════════════════════════════════════
+src_as    = input.bool(false, 'Sweep: Asian H/L (AS)',    group = 'Alert theo PDA', tooltip = 'Các ô "Sweep: ..." ghép kiểu HOẶC: tick nhiều ô thì setup chỉ cần khớp một trong số đó là được báo. Không tick ô nào = nhận mọi nguồn sweep. Lưu ý: mốc phiên/Daily/Weekly chỉ tính là nguồn riêng khi còn hiệu lực; sang ngày (hoặc tuần) mới mà chưa bị lấy thì nó thành liquidity thường và từ đó tính vào ô "Sweep: BSL/SSL thường".')
+src_lo    = input.bool(false, 'Sweep: London H/L (LO)',   group = 'Alert theo PDA')
+src_nyam  = input.bool(false, 'Sweep: NY AM H/L',         group = 'Alert theo PDA')
+src_nylu  = input.bool(false, 'Sweep: NY Lunch H/L',      group = 'Alert theo PDA')
+src_day   = input.bool(false, 'Sweep: Daily H/L',         group = 'Alert theo PDA')
+src_week  = input.bool(false, 'Sweep: Weekly H/L',        group = 'Alert theo PDA')
+src_ath   = input.bool(false, 'Sweep: ATH',               group = 'Alert theo PDA')
+src_minor = input.bool(false, 'Sweep: BSL/SSL thường',    group = 'Alert theo PDA')
+
+bool src_any = src_as or src_lo or src_nyam or src_nylu or src_day or src_week or src_ath or src_minor
+bool src_ok = not src_any or (src_minor and setup_sweep_src == 0) or (src_as and setup_sweep_src == 1) or (src_lo and setup_sweep_src == 2) or (src_nyam and setup_sweep_src == 3) or (src_nylu and setup_sweep_src == 4) or (src_day and setup_sweep_src == 5) or (src_week and setup_sweep_src == 6) or (src_ath and setup_sweep_src == 7)
+
+// BỘ LỌC PREMIUM / DISCOUNT ĐÃ BỎ 25/11/2026 (user quyết: không thêm tính năng nữa).
+// Ô tick 'Chỉ báo đúng nửa Premium/Discount' (in_88, mặc định tắt, thêm 24/11) đã xoá cùng
+// pd_lo / pd_hi / pd_mid / pd_pass(). Vì nó là ô CUỐI CÙNG nên xoá KHÔNG dịch id nào.
+
+// — Alert theo Model (chuyển từ khối ĐIỀU KIỆN ALERT xuống đây 24/11/2026) —
+alertcondition(mdl_ok and mdl_bull, 'Model LONG', 'MDL LONG | entry {{close}} | SL {{plot("MDL SL")}} | TP {{plot("MDL TP")}} | {{ticker}} {{interval}}')
+alertcondition(mdl_ok and not mdl_bull, 'Model SHORT', 'MDL SHORT | entry {{close}} | SL {{plot("MDL SL")}} | TP {{plot("MDL TP")}} | {{ticker}} {{interval}}')
+plot(discord_on and mdl_ok ? (mdl_bull ? 1 : -1) : 0, 'MDL SIG', display = display.none, editable = false)
+plot(close, 'MDL ENTRY', display = display.none, editable = false)
+
+bool pda_src_ok = pda_ok and src_ok
+alertcondition(pda_src_ok and pda_bull, 'PDA LONG', 'PDA LONG | entry {{close}} | SL {{plot("PDA SL")}} | TP {{plot("PDA TP")}} | {{ticker}} {{interval}}')
+alertcondition(pda_src_ok and not pda_bull, 'PDA SHORT', 'PDA SHORT | entry {{close}} | SL {{plot("PDA SL")}} | TP {{plot("PDA TP")}} | {{ticker}} {{interval}}')
+
+// Kênh PDA cho Discord watcher — song song với 'MDL SIG' (Model), chung ô tick
+// 'Gửi signal cho Discord watcher'. 1 = PDA LONG, -1 = PDA SHORT, 0 = không có.
+// KHÔNG cần plot entry riêng: entry của cả 2 kênh đều = close, watcher đọc 'MDL ENTRY'.
+// SL/TP đã có sẵn plot 'PDA SL' / 'PDA TP' bên trên.
+plot(discord_on and pda_src_ok ? (pda_bull ? 1 : -1) : 0, 'PDA SIG', display = display.none, editable = false)
+
+// ══════════════════════════════════════════
+// ALERT() ĐỘNG — 1 alert duy nhất cho MỌI tín hiệu, nội dung ghép từ Settings
+// ══════════════════════════════════════════
+// Input của khối này nằm ở nhóm 'Discord Alert' phía trên (khai báo cạnh discord_on để
+// Settings chỉ hiện MỘT tiêu đề nhóm). Ở đây chỉ còn phần ghép chuỗi + lệnh alert(),
+// vì chúng cần pda_src_ok — biến chỉ có sau khối NGUỒN SWEEP.
+// Khác 4 alertcondition phía trên: message của alertcondition bị khoá lúc biên dịch,
+// còn alert() ghép chuỗi lúc chạy → nhét được input (định dạng Discord, tag, tiền tố).
+// CÁCH DÙNG: Create Alert → Condition = tên indicator → chọn 'Any alert() function call'
+// → tab Notifications → dán Webhook URL Discord CỦA BẠN → Create.
+bool al_use_mdl = al_src != 'PDA'
+bool al_use_pda = al_src != 'Model'
+
+json_esc(string s) =>
+    str.replace_all(str.replace_all(s, '\\', '\\\\'), '"', '\\"')
+
+// timeframe.period trả '1' cho 1 phút, '15S' cho 15 giây → đọc khó trong message
+string al_tf = timeframe.isseconds ? str.tostring(timeframe.multiplier) + 's' : timeframe.isminutes ? str.tostring(timeframe.multiplier) + 'm' : timeframe.period
+
+// '@everyone' / '@here' là VĂN BẢN TRẦN — bọc <@...> vào là Discord hiểu thành mention
+// user có id 'everyone', không tồn tại → hiện chữ chết, không ping ai. Nên tách riêng:
+// gõ 'everyone' hoặc 'here' (có hay không có @ đều được) vào ô Tag thì xuất thẳng,
+// còn lại vẫn bọc <@...> như cũ (id user, hoặc '&id' cho role).
+al_tagtxt() =>
+    string _b = str.lower(str.replace_all(al_tag, '@', ''))
+    str.length(al_tag) == 0 ? '' : _b == 'everyone' or _b == 'here' ? '@' + _b + ' ' : '<@' + (al_json ? json_esc(al_tag) : al_tag) + '> '
+
+al_msg(string label, bool is_long, float sl, float tp) =>
+    string nl  = al_json ? '\\n' : '\n'
+    string tg  = al_tagtxt()
+    string pfx = str.length(al_prefix) > 0 ? (al_json ? json_esc(al_prefix) : al_prefix) + ' ' : ''
+    float  rk  = math.abs(close - sl) / px_unit
+    string out = (is_long ? '🟢 ' : '🔴 ') + tg + pfx + '**' + label + (is_long ? ' LONG' : ' SHORT') + '** | ' + syminfo.ticker + ' ' + al_tf + nl + 'Entry ' + str.tostring(close, format.mintick) + ' | SL ' + str.tostring(sl, format.mintick) + ' | TP ' + str.tostring(tp, format.mintick) + ' | Risk ' + str.tostring(rk, '#.##') + px_unit_txt
+    al_json ? '{"content": "' + out + '"}' : out
+
+if al_on and al_use_mdl and mdl_ok and al_long and mdl_bull
+    alert(al_msg('MDL', true, mdl_sl, mdl_tp), alert.freq_once_per_bar_close)
+if al_on and al_use_mdl and mdl_ok and al_short and not mdl_bull
+    alert(al_msg('MDL', false, mdl_sl, mdl_tp), alert.freq_once_per_bar_close)
+if al_on and al_use_pda and pda_src_ok and al_long and pda_bull
+    alert(al_msg('PDA', true, pda_sl, pda_tp), alert.freq_once_per_bar_close)
+if al_on and al_use_pda and pda_src_ok and al_short and not pda_bull
+    alert(al_msg('PDA', false, pda_sl, pda_tp), alert.freq_once_per_bar_close)
+
+// ══════════════════════════════════════════
+// LỌC HIỂN THỊ — gọn mắt mà KHÔNG đụng logic (2/8/2026)
+// Tách phạm vi TÍNH TOÁN khỏi phạm vi NHÌN THẤY: khối này chỉ đổi MÀU ở bar cuối,
+// không xóa và không sửa một mảng nào, nên pivot_lb, chuỗi sweep, CISD/BB/MSS,
+// checklist và alert vẫn chạy trên toàn bộ line/gap y như khi tắt lọc.
+// PHẠM VI (thu hẹp 4/8/2026 theo yêu cầu user): CHỈ áp cho hai nhóm "thường" —
+//   · gap thường  = FVG chưa bị chạm (IFVG, tức gap đã bị chạm 1 lần, KHÔNG lọc)
+//   · liquidity thường = MỌI line trong mảng liq — BSL/SSL từ swing pivot VÀ level
+//     adopt từ phiên/Daily/Weekly đã hết hạn (từ 8/8/2026 chúng cũng mang liq_src 0)
+// KHÔNG áp cho: IFVG · CISD · BB · MSS · mốc phiên ĐANG hiệu lực (AS/LO/NYAM/NYLU) ·
+// Daily/Weekly H-L · NWOG/NDOG · ATH · Midnight Open — tất cả luôn hiện theo toggle
+// sẵn có. Nhờ đổi này, mức phiên cũ trôi xa giá không còn đọng lại hàng trăm line.
+// Vì chỉ đổi màu nên giá quay lại gần là line/box TỰ HIỆN LẠI.
+// 3 input của khối này khai báo ở nhóm 'Hiển thị PDA' phía trên (để 2 nhóm
+// Settings nằm liền nhau); LOGIC bắt buộc ở đây vì phải chạy SAU pda_hide_*.
+// ══════════════════════════════════════════
+vf_near(float _lvl) =>
+    vf_dist <= 0 or na(_lvl) or math.abs(close - _lvl) <= vf_dist * px_unit
+
+vf_near_box(float _top, float _bot) =>
+    float _d = close > _top ? close - _top : close < _bot ? _bot - close : 0.0
+    vf_dist <= 0 or _d <= vf_dist * px_unit
+
+// Hai mức coi là TRÙNG NHAU (dùng cho phần gộp Daily/Weekly bên dưới)
+mg_same(float _a, float _b) =>
+    not na(_a) and not na(_b) and math.abs(_a - _b) < syminfo.mintick
+
+// ══════════════════════════════════════════
+// LIQUIDITY — MÀU/ẨN-HIỆN (gộp Daily/Weekly + lọc hiển thị)
+// KHÔNG còn gate theo vf_on (8/8/2026): vòng này là nơi DUY NHẤT quyết định màu
+// line/label liquidity ở bar cuối, nhờ vậy phần gộp Daily/Weekly không bị khối
+// khác ghi đè và line tự hiện lại ngay khi hết trùng mức.
+// ══════════════════════════════════════════
+if barstate.islast
+    int _cnt = 0
+
+    // ── LIQUIDITY THƯỜNG — giữ nguyên luật 'Hiển thị line đã bị sweep'
+    //    Từ 8/8/2026 level adopt cũng mang liq_src 0 nên _minor gần như luôn true —
+    //    giữ nguyên biểu thức để sau này bật lại luật theo TUỔI thì không phải sửa.
+    if array.size(liq_lines) > 0
+        for _i = array.size(liq_lines) - 1 to 0 by 1
+            float _lv = array.get(liq_levels, _i)
+            bool _swept_off = array.get(liq_sweep_count, _i) > 0 and not show_swept
+            bool _minor = array.get(liq_src, _i) == 0
+            // GỘP DAILY/WEEKLY (8/8/2026): line liquidity trùng mức Daily/Weekly
+            // [current] đang hiện → giấu đi, chỉ còn MỘT line (line Daily/Weekly, màu
+            // tím) mang nhãn 'Daily H [current]'. Khi giá tạo
+            // đỉnh/đáy ngày-tuần mới, hai mức tách nhau ra thì line liquidity tự hiện
+            // lại ở vòng islast kế — mức cũ KHÔNG bị mất.
+            // [current] là mức động nên không bao giờ mang [sweep]; [old] đứng yên và
+            // đã có sẵn sweep chain riêng. [old] cũng không cần xử lý ở đây vì khối tạo
+            // Daily/Weekly [old] đã xóa line liquidity trùng mức ngay lúc sinh.
+            bool _dup_dw = (show_dhl and (mg_same(_lv, day_h) or mg_same(_lv, day_l))) or (show_whl and (mg_same(_lv, week_h) or mg_same(_lv, week_l)))
+            bool _vis = show_liq and not _swept_off and not _dup_dw and (not vf_on or not _minor or vf_near(_lv))
+            if vf_on and _vis and _minor
+                _cnt += 1
+                if vf_keep > 0 and _cnt > vf_keep
+                    _vis := false
+            line  _ll  = array.get(liq_lines, _i)
+            label _llb = array.get(liq_labels, _i)
+            if not na(_ll)
+                line.set_color(_ll, _vis ? (array.get(liq_is_bsl, _i) ? bsl_col : ssl_col) : pda_hid)
+            if not na(_llb)
+                label.set_textcolor(_llb, _vis ? color.rgb(0, 0, 0) : pda_hid)
+
+if barstate.islast and vf_on
+    int _cnt = 0
+
+    // CISD · BB · MSS: KHÔNG lọc (bỏ 4/8/2026) — 3 nhóm này luôn hiện đủ.
+
+    // ── GAP THƯỜNG (FVG) — chỉ duyệt các FVG còn sống (`fvg_open`).
+    //    IFVG (gap đã bị chạm 1 lần) bỏ qua bộ lọc, luôn hiện.
+    if array.size(fvg_open) > 0
+        for _j = array.size(fvg_open) - 1 to 0 by 1
+            int _i = array.get(fvg_open, _j)
+            if not array.get(fvg_filled, _i)
+                bool _ifvg = array.get(fvg_hit_count, _i) == 1
+                bool _vis = (_ifvg ? show_ifvg : show_fvg) and (_ifvg or vf_near_box(array.get(fvg_tops, _i), array.get(fvg_bots, _i)))
+                if _vis and not _ifvg
+                    _cnt += 1
+                    if vf_keep > 0 and _cnt > vf_keep
+                        _vis := false
+                box  _fb = array.get(fvg_boxes, _i)
+                line _fc = array.get(fvg_ces, _i)
+                if not na(_fb)
+                    box.set_bgcolor(_fb, _vis ? (_ifvg ? ifvg_col : (array.get(fvg_bulls, _i) ? fvg_bull_col : fvg_bear_col)) : pda_hid)
+                if not na(_fc)
+                    line.set_color(_fc, _vis ? (_ifvg ? color.new(#7E57C2, 0) : color.rgb(0, 0, 0)) : pda_hid)
