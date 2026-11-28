@@ -2,6 +2,22 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 13.0 — 2026-11-28
+
+Three more day/week boundary fixes found while auditing holiday sessions:
+
+- Fix ORG on early-close days. The RTH close used to be read only from the 16:14 ET bar, which
+  does not exist when CME closes early (Thanksgiving 13:00, Black Friday 13:15). The next ORG
+  then reused an old close: the 27 Nov ORG ran from Wednesday's close (26081.5) instead of
+  Thursday's (26228.75). The close is now taken from the last bar inside 09:30–16:15 ET, caught
+  on the first bar after it, or on the next 09:30 bar for RTH-only charts.
+- Fix FVGs forming across a mid-week halt. The session-break guard only knew `is_new_day`, which
+  never fires on a merged holiday session, so the 13:00→18:00 ET reopening gap on 26 Nov counted
+  as two bullish FVGs. Any gap between bars of at least 5 bars and 30 minutes now also blocks it.
+- Fix the week boundary requiring a Sunday. `is_new_week` now follows the weekly bar like the
+  weekly highs and lows do, so a week that reopens on a Monday still gets its NWOG, clears the
+  NDOGs and clears the old ORG.
+
 ## 12.0 — 2026-11-28
 
 - Fix: the Asian high/low sweep could get stuck after a CME holiday. On Thanksgiving the

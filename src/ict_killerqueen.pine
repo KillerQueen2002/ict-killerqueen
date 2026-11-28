@@ -355,7 +355,9 @@ is_new_day = ta.change(time('D')) != 0 and (ny_hour >= 17 or ny_hour < 1)
 ny_date_key = year(time, 'America/New_York') * 10000 + month(time, 'America/New_York') * 100 + dayofmonth(time, 'America/New_York')
 is_new_calendar_day = ta.change(ny_date_key) != 0
 session_cleanup_trigger = is_new_day or is_new_calendar_day
-is_new_week = dayofweek == dayofweek.sunday and ta.change(time('D')) != 0
+// Tuần mới theo weekly bar của sàn (giống new_trading_week) — KHÔNG bắt buộc Chủ nhật:
+// tuần mở lại vào thứ Hai (Giáng sinh/năm mới rơi vào thứ Hai) vẫn có mốc tuần mới.
+is_new_week = ta.change(time('W')) != 0
 
 // ══════════════════════════════════════════
 // ASIAN SESSION
@@ -2145,7 +2147,11 @@ bull_gap_size = low[0] - high[2]
 bear_gap_size = low[2] - high[0]
 // Không tạo FVG khi 3 nến vắt qua break phiên (16:59→18:00 ET hằng ngày /
 // weekend): gap mở phiên là NDOG/NWOG, không phải FVG 3 nến liên tiếp
-bool fvg_session_break = is_new_day or is_new_day[1]
+// + khoảng hở thời gian giữa 2 nến (sàn nghỉ giữa phiên: đóng sớm ngày lễ, halt) — ngày lễ
+// CME gộp phiên nên không có is_new_day ở lần mở lại (gặp 26/11/2026 13:00→18:00 ET).
+// Ngưỡng ≥ 5 nến và ≥ 30 phút để vài phút thiếu nến lúc thanh khoản mỏng không bị tính.
+bool fvg_time_gap = (time - time[1]) > math.max(timeframe.in_seconds() * 1000 * 5, 30 * 60 * 1000)
+bool fvg_session_break = is_new_day or is_new_day[1] or fvg_time_gap or fvg_time_gap[1]
 is_fvg_bull = bull_gap_size >= min_gap * px_unit and not fvg_session_break
 is_fvg_bear = bear_gap_size >= min_gap * px_unit and not fvg_session_break
 
@@ -2744,7 +2750,7 @@ org_line_col = input.color(color.new(#000000, 0), 'Màu line ORG',    group = 'O
 // ══════════════════════════════════════════
 // ORG
 // ══════════════════════════════════════════
-is_reg_close = not na(time('1', '1614-1615:23456', 'America/New_York'))
+in_rth       = not na(time('1', '0930-1615:23456', 'America/New_York'))
 is_reg_open  = not na(time('1', '0930-0931:23456', 'America/New_York'))
 
 // Sang ngày mới (kể cả early close/holiday/rollover) → xóa hiển thị ORG cũ
@@ -2825,9 +2831,12 @@ if is_new_week
     // giá trị lưu từ 16:14 ET thứ Sáu phải sống qua open CN 18:00 để
     // 09:30 sáng thứ Hai còn tạo được ORG (gap cuối tuần quan trọng nhất).
 
-// Lưu close của bar 16:14 ET
-if is_reg_close
-    org_open_price := close
+// Lưu close của nến RTH CUỐI CÙNG trong ngày (bình thường = nến 16:14 ET). Không chờ đúng
+// 16:14: ngày đóng sớm (Thanksgiving 13:00, Black Friday 13:15…) không có nến đó, giá cũ
+// sẽ bị dùng lại cho ORG hôm sau (gặp 27/11/2026: ORG 26081.5→26579.5 lấy close thứ Tư).
+// Bắt tại nến đầu tiên RỜI khung RTH, hoặc nến 09:30 kế tiếp nếu chart chỉ có giờ RTH.
+if in_rth[1] and (not in_rth or (is_reg_open and not is_reg_open[1]))
+    org_open_price := close[1]
 
 // Bar 09:30 ET → tạo ORG mới (chỉ bar ĐẦU TIÊN của phút 09:30 — khung giây có
 // nhiều bar cùng khớp cửa sổ 0930-0931, mỗi bar tạo 1 bộ line/linefill đè nhau)
