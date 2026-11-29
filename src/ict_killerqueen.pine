@@ -2153,6 +2153,10 @@ var array<int> fvg_hit_count = array.new<int>()
 // `auto_ext` = true (FVG khong het han theo tuoi nen mot FVG cu khong bao gio bi duc
 // se ghim watermark o index thap vinh vien).
 var array<int> fvg_open = array.new<int>()
+// 29/11/2026: mép phải FVG/IFVG khi auto_ext = true dừng ở bar_index + cisd_ext (20 nến),
+// thẳng hàng với line BSL/SSL thường. Chế độ không auto_ext giữ nguyên: `ext` là tuổi thọ.
+// Chỉ đổi phần vẽ, không đụng logic fill/IFVG.
+int fvg_ext = auto_ext ? cisd_ext : ext
 var array<int> fvg_born_sweep = array.new<int>()
 var array<float> fvg_inv_lvl = array.new<float>()
 
@@ -2179,8 +2183,8 @@ if is_fvg_bull
     top = cf_low[0]
     bot = cf_high[2]
     ce = math.avg(top, bot)
-    b = box.new(bar_index - 2, top, bar_index + ext, bot, border_color = color.new(#4CAF50, 100), bgcolor = fvg_bull_col)
-    l = show_ce ? line.new(bar_index - 2, ce, bar_index + ext, ce, color = color.rgb(0, 0, 0), width = 1, style = line.style_solid) : na
+    b = box.new(bar_index - 2, top, bar_index + fvg_ext, bot, border_color = color.new(#4CAF50, 100), bgcolor = fvg_bull_col)
+    l = show_ce ? line.new(bar_index - 2, ce, bar_index + fvg_ext, ce, color = color.rgb(0, 0, 0), width = 1, style = line.style_solid) : na
     array.push(fvg_boxes, b)
     array.push(fvg_ces, l)
     array.push(fvg_tops, top)
@@ -2202,8 +2206,8 @@ if is_fvg_bear
     top = cf_low[2]
     bot = cf_high[0]
     ce = math.avg(top, bot)
-    b = box.new(bar_index - 2, top, bar_index + ext, bot, border_color = color.new(#F23645, 100), bgcolor = fvg_bear_col)
-    l = show_ce ? line.new(bar_index - 2, ce, bar_index + ext, ce, color = color.rgb(0, 0, 0), width = 1, style = line.style_solid) : na
+    b = box.new(bar_index - 2, top, bar_index + fvg_ext, bot, border_color = color.new(#F23645, 100), bgcolor = fvg_bear_col)
+    l = show_ce ? line.new(bar_index - 2, ce, bar_index + fvg_ext, ce, color = color.rgb(0, 0, 0), width = 1, style = line.style_solid) : na
     array.push(fvg_boxes, b)
     array.push(fvg_ces, l)
     array.push(fvg_tops, top)
@@ -2248,9 +2252,9 @@ if array.size(fvg_open) > 0
                 array.set(fvg_hit_count, i, 1)
                 array.set(fvg_born_sweep, i, range_start_bar)
                 array.set(fvg_inv_lvl, i, range_bull ? range_low : range_high)
-                box.set_right(b, bar_index + ext)
+                box.set_right(b, bar_index + fvg_ext)
                 if not na(l)
-                    line.set_x2(l, bar_index + ext)
+                    line.set_x2(l, bar_index + fvg_ext)
                 bool fvg_born_before_sweep = array.get(fvg_bars, i) <= range_start_bar
                 bool direction_ok = range_bull ? not is_bull : is_bull
 // Xóa FVG entry cũ khi chuyển thành IFVG
@@ -2286,9 +2290,9 @@ if array.size(fvg_open) > 0
                     array.remove(fvg_open, _k)
                 else if auto_ext
                     if barstate.islast
-                        box.set_right(b, bar_index + ext)
+                        box.set_right(b, bar_index + fvg_ext)
                         if not na(l)
-                            line.set_x2(l, bar_index + ext)
+                            line.set_x2(l, bar_index + fvg_ext)
                 else if bar_index <= max_right
                     if barstate.islast
                         box.set_right(b, max_right)
@@ -2302,9 +2306,9 @@ if array.size(fvg_open) > 0
                     array.remove(fvg_open, _k)
             else if auto_ext
                 if barstate.islast
-                    box.set_right(b, bar_index + ext)
+                    box.set_right(b, bar_index + fvg_ext)
                     if not na(l)
-                        line.set_x2(l, bar_index + ext)
+                        line.set_x2(l, bar_index + fvg_ext)
             else if bar_index <= max_right
                 if barstate.islast
                     box.set_right(b, max_right)

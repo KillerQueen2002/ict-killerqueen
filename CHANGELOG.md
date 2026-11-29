@@ -2,6 +2,16 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 16.0 — 2026-11-29
+
+- With "Tự động extend đến khi bị fill" on, FVG and IFVG boxes (and their CE line) now end at
+  `bar_index + cisd_ext` (20 bars), the same right edge as the regular BSL/SSL lines. Before they
+  ran to `bar_index + ext` (the "Extend sang phải (gap)" input, 50 on the chart), 30 bars past
+  the liquidity lines. NDOG, NWOG, ORG and Midnight Open still use `ext`. With auto-extend off,
+  `ext` is still the FVG lifetime and nothing changes.
+- Drawing only: fill, IFVG and checklist logic are untouched. Settings on the chart instance
+  checked after deploy: 94 inputs, no difference.
+
 ## 15.0 — 2026-11-28
 
 - Detection now waits for the bar to close. On a live bar the script ran on every tick, so FVGs
