@@ -2,6 +2,30 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 25.0 — 2026-11-30
+
+New PDA: IOFED (institutional order flow entry drill), a branch of FVG. Versions 17.0–24.0 were
+intermediate saves while the rule and the look were settled with the user; 25.0 is the result.
+
+- Rule. A live FVG (not yet an IFVG) gets IOFED when price comes back with a rejection candle: the
+  wick goes into the gap but not past the far edge, and the whole body stays outside on the near
+  side (bullish FVG: low within [bottom, top], open and close above the top; bearish mirrored).
+  Only closed bars count, starting after the three candles that form the gap.
+- IOFED only holds while no candle closes its body into the gap, before or after the rejection
+  candle, including a close through it (which turns the FVG into an IFVG). Once a body gets in,
+  that FVG loses IOFED for good: the text is cleared, the CE line runs full length again and the
+  box goes back to the FVG colour.
+- Look. The text `𝑰𝑶𝑭𝑬𝑫` is written inside the box, right-aligned, vertically centred, size
+  small, black. The CE line stops `IOFED_CE_GAP` (8) bars before the right edge to leave room for
+  the text; with auto-extend the text and CE follow the moving right edge. The box takes its own
+  background colour.
+- Settings: "Hiển thị IOFED" (under "Hiển thị IFVG") and "Màu IOFED" (under "Màu IFVG", default
+  #808080 at 75% transparency). Turning IOFED off draws those FVGs as plain FVGs. Both FVG toggles
+  and the display filter hide the text with the box.
+- The two inputs sit in the middle of the list, which shifts the `in_N` ids of later inputs.
+  TradingView 3.5.1 kept every value by name: all 96 inputs on the chart instance matched the
+  snapshot taken before the move. Drawing only; strategy, alerts and checklist are unchanged.
+
 ## 16.0 — 2026-11-29
 
 - With "Tự động extend đến khi bị fill" on, FVG and IFVG boxes (and their CE line) now end at
