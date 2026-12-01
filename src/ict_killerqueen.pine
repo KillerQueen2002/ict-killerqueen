@@ -2540,6 +2540,19 @@ if cl_active and array.size(cl_pda_type) > 0
         // Hướng model = hướng setup đang sống (SSL sweep → Long, BSL sweep → Short)
         m22_is_bull := range_bull
 
+// HIỂN THỊ tên 2022 Model (01/12/2026, user chốt): ẩn khi giá chạm SL của model — đỉnh/đáy bị quét của setup,
+// đúng bằng m22_alert_sl lúc model được nhận diện. CHỈ đổi phần vẽ: m22_ok / alert / strategy giữ nguyên
+// (đổi m22_ok sẽ làm re-latch sinh tín hiệu trùng). Hiện lại khi một setup 2022 mới được nhận diện.
+var float m22_disp_sl  = na
+var int   m22_disp_bar = na
+var bool  m22_sl_hit   = false
+if m22_ok and not na(m22_sweep_bar) and (na(m22_disp_bar) or m22_sweep_bar != m22_disp_bar)
+    m22_disp_bar := m22_sweep_bar
+    m22_disp_sl  := m22_is_bull ? range_low : range_high
+    m22_sl_hit   := false
+if m22_ok and not m22_sl_hit and not na(m22_disp_sl) and (m22_is_bull ? cf_low < m22_disp_sl : cf_high > m22_disp_sl)
+    m22_sl_hit := true
+
 // ══════════════════════════════════════════
 // TÍN HIỆU 2022 MODEL — 3 biến dùng chung cho alert 'Model LONG/SHORT' (cuối file)
 // và cho Discord watcher qua plot 'MDL SIG'.
@@ -2599,7 +2612,7 @@ if barstate.islast
     // Hiển thị theo m22_ok (không cần cl_active) — giữ tên tới khi sweep mới + CISD mới
     // Kèm khung thời gian (user yêu cầu 16/7): 30S→30s, 1..59→Xm, 60/120/240→Xh, D/W giữ nguyên
     string m22_tf_txt = timeframe.isseconds ? str.tostring(timeframe.multiplier) + 's' : timeframe.isminutes ? (timeframe.multiplier >= 60 and timeframe.multiplier % 60 == 0 ? str.tostring(timeframe.multiplier / 60) + 'h' : str.tostring(timeframe.multiplier) + 'm') : timeframe.period
-    table.cell(checklist, 0, total_rows - 1, m22_ok ? '  2022 Model (' + m22_tf_txt + ') (' + (m22_is_bull ? 'Long' : 'Short') + ')  ' : '', text_color = m22_is_bull ? color.new(#089981, 0) : color.new(#F23645, 0), text_size = size.normal, bgcolor = color.white)
+    table.cell(checklist, 0, total_rows - 1, m22_ok and not m22_sl_hit ? '  2022 Model (' + m22_tf_txt + ') (' + (m22_is_bull ? 'Long' : 'Short') + ')  ' : '', text_color = m22_is_bull ? color.new(#089981, 0) : color.new(#F23645, 0), text_size = size.normal, bgcolor = color.white)
 
 // ══════════════════════════════════════════
 // LẤY DỮ LIỆU INSTRUMENT 2

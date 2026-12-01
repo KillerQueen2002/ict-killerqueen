@@ -2,6 +2,21 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 36.0 — 2026-12-01
+
+The "2022 Model" row of the checklist no longer hangs on after the model's stop is hit. On 1/12
+it kept showing "2022 Model (1m) (Short)" for hours after price had run from about 27140 to 27495,
+because the name is only cleared by a new sweep plus a new CISD in the opposite direction, and that
+rally had no sell-side sweep.
+
+- The row is hidden once price trades past the model's stop: the swept high (Short) or low (Long)
+  of its setup, the same level the alert and strategy use as SL. It shows again when a new 2022
+  setup is recognised.
+- Display only: `m22_ok`, alerts and the strategy are unchanged (clearing `m22_ok` itself would
+  let it latch again on the next bar and fire a duplicate signal).
+- Checked: today's stale Short row is gone; on 30/11 at 02:30 ET (live setup) the row still shows
+  with Weekly H sweep, −MSS, −BB, −FVG. 98 inputs, 0 differences.
+
 ## 35.0 — 2026-12-01
 
 Weekly and Daily labels no longer sit on top of each other. Since 31.0 both end at the same column,
