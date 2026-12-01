@@ -1930,6 +1930,17 @@ var float mss_tgt_h_inv = na
 var int   mss_tgt_h_cap = na
 var float mss_tgt_l_inv = na
 var int   mss_tgt_l_cap = na
+// 01/12/2026 — "đang săn MSS" của setup hiện tại. Trước đây mục tiêu chỉ chọn MỘT lần ở nến
+// sweep (đáy/đỉnh đã xác nhận TRƯỚC sweep) và hết hạn theo high/low của RIÊNG nến sweep ⇒ bỏ sót
+// MSS thật (ca 30/11 01:46→02:02 ET, -MSS 27129 sau sweep Weekly H 27144). Nay: (1) mỗi đáy/đỉnh
+// ngắn hạn mới xác nhận SAU nến sweep thì thay mục tiêu; (2) mốc hết hạn + mốc huỷ = cực trị thật
+// kể từ nến sweep (*_ext). Săn tới khi bắn được 1 MSS hoặc setup không còn (range đóng/sweep mới).
+var bool  mss_l_armed = false      // setup giảm (quét BSL) đang chờ -MSS
+var int   mss_l_sweep_bar = na
+var float mss_l_ext = na           // high cao nhất kể từ nến sweep BSL
+var bool  mss_h_armed = false      // setup tăng (quét SSL) đang chờ +MSS
+var int   mss_h_sweep_bar = na
+var float mss_h_ext = na           // low thấp nhất kể từ nến sweep SSL
 // 2022 MODEL: m22_ok/m22_sweep_bar khai báo ở CHECKLIST STATE (đầu file);
 // xóa tên model tại block CISD confirm (sweep mới + CISD mới), không reset ở sweep
 
@@ -1954,6 +1965,9 @@ if range_active and range_start_bar == bar_index
         // trùng nhiều lần trên CÙNG một swing. Lộ rõ ở khung cao vì ta.pivothigh cần
         // 5 nến mỗi bên (Daily = 5 ngày) nên last_sth_val đứng yên hàng tuần trong
         // sóng tăng: đo được 8 line +MSS chung x1=145 trên MNQ Daily.
+        mss_h_armed := true
+        mss_h_sweep_bar := bar_index
+        mss_h_ext := range_low
         if not na(last_sth_val) and last_sth_val > cf_close
             mss_tgt_h := last_sth_val
             mss_tgt_h_bar := last_sth_bar
@@ -1961,19 +1975,51 @@ if range_active and range_start_bar == bar_index
             mss_tgt_h_cap := bar_index
     else
         // BSL sweep (quét high) → đảo xuống → chờ phá ITL gần nhất
+        mss_l_armed := true
+        mss_l_sweep_bar := bar_index
+        mss_l_ext := range_high
         if not na(last_stl_val) and last_stl_val < cf_close
             mss_tgt_l := last_stl_val
             mss_tgt_l_bar := last_stl_bar
             mss_tgt_l_inv := range_high
             mss_tgt_l_cap := bar_index
 
-// Hết hạn target: giá đóng cửa quay lại phá mức đã bị quét → setup đảo chiều chết
+// Hết hạn target: nến đóng vượt cực trị thật của cú sweep (mss_tgt_*_inv = *_ext của bar trước)
+// → chỉ xoá mục tiêu đang chờ; nếu setup còn sống, đáy/đỉnh mới sau đó sẽ gắn mục tiêu lại.
 if not na(mss_tgt_h) and not na(mss_tgt_h_inv) and bar_index > mss_tgt_h_cap and cf_close < mss_tgt_h_inv
     mss_tgt_h := na
     mss_tgt_h_bar := na
 if not na(mss_tgt_l) and not na(mss_tgt_l_inv) and bar_index > mss_tgt_l_cap and cf_close > mss_tgt_l_inv
     mss_tgt_l := na
     mss_tgt_l_bar := na
+
+// Cập nhật cực trị kể từ nến sweep
+if bar_conf and mss_l_armed and bar_index > mss_l_sweep_bar
+    mss_l_ext := math.max(mss_l_ext, cf_high)
+if bar_conf and mss_h_armed and bar_index > mss_h_sweep_bar
+    mss_h_ext := math.min(mss_h_ext, cf_low)
+
+// Dừng săn khi setup không còn (range đóng, đổi chiều hoặc có sweep mới)
+if mss_l_armed and not (range_active and not range_bull and range_start_bar == mss_l_sweep_bar)
+    mss_l_armed := false
+if mss_h_armed and not (range_active and range_bull and range_start_bar == mss_h_sweep_bar)
+    mss_h_armed := false
+
+// (1) Dời mục tiêu theo đáy/đỉnh ngắn hạn mới xác nhận SAU nến sweep (vẫn chỉ nhận mức chưa bị lấy)
+if mss_l_armed and not na(mss_pl) and bar_index > mss_l_sweep_bar and last_stl_val < cf_close
+    mss_tgt_l := last_stl_val
+    mss_tgt_l_bar := last_stl_bar
+    mss_tgt_l_cap := bar_index
+if mss_h_armed and not na(mss_ph) and bar_index > mss_h_sweep_bar and last_sth_val > cf_close
+    mss_tgt_h := last_sth_val
+    mss_tgt_h_bar := last_sth_bar
+    mss_tgt_h_cap := bar_index
+
+// (2) Khi còn săn: mốc hết hạn/huỷ của mục tiêu bám cực trị thật
+if mss_l_armed and not na(mss_tgt_l)
+    mss_tgt_l_inv := mss_l_ext
+if mss_h_armed and not na(mss_tgt_h)
+    mss_tgt_h_inv := mss_h_ext
 
 // ══════════════════════════════════════════
 // DETECT MSS — nến đóng thân xuyên qua mức đã ghi nhớ
@@ -2001,6 +2047,7 @@ if not na(mss_tgt_h) and not na(mss_tgt_h_bar) and cf_close > mss_tgt_h
         array.push(cl_pda_index, array.size(mss_lines) - 1)
     mss_tgt_h := na
     mss_tgt_h_bar := na
+    mss_h_armed := false
 
 // -MSS: close đóng thân phá xuống ITL đã ghi nhớ
 if not na(mss_tgt_l) and not na(mss_tgt_l_bar) and cf_close < mss_tgt_l
@@ -2022,6 +2069,7 @@ if not na(mss_tgt_l) and not na(mss_tgt_l_bar) and cf_close < mss_tgt_l
         array.push(cl_pda_index, array.size(mss_lines) - 1)
     mss_tgt_l := na
     mss_tgt_l_bar := na
+    mss_l_armed := false
 
 // ══════════════════════════════════════════
 // INVALIDATE MSS

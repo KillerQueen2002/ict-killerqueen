@@ -2,6 +2,24 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 26.0 — 2026-12-01
+
+Fix: MSS was missed when price kept pushing a few bars past the sweep before turning. Case found by
+the user on 30/11: Weekly H 27144 swept at 01:30 ET, real −MSS at 27129 (swing low 01:46, broken by
+the 02:02 close) never drew.
+
+- Before. The MSS target was chosen once, on the sweep bar, from the last short-term swing already
+  confirmed before the sweep (here 27072.25, far below). It expired as soon as a close went past
+  the high/low of the sweep bar alone (01:31 closed 0.25 above it), while the setup stayed alive.
+- (1) While the setup is alive and has not fired an MSS yet, every short-term swing (`mss_lb` = 5)
+  confirmed after the sweep bar replaces the target. Still only levels not yet taken by the close.
+  One MSS per setup; hunting stops when the range closes, flips or a new sweep starts a new setup.
+- (2) The expiry level and the MSS invalidation level follow the true extreme since the sweep bar
+  (highest high after a BSL sweep, lowest low after an SSL sweep) instead of the sweep bar alone.
+- Same change in the strategy (35.0 → 36.0). The STDV leg's fib 1 now sits on that true extreme.
+  More MSS and more 2022 Model setups are expected, so backtest numbers change. No new inputs;
+  96 indicator and 90 strategy inputs matched the snapshot after deploy.
+
 ## 25.0 — 2026-11-30
 
 New PDA: IOFED (institutional order flow entry drill), a branch of FVG. Versions 17.0–24.0 were
