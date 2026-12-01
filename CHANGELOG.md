@@ -2,6 +2,21 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 32.0 — 2026-12-01
+
+Fix: runtime error RE10026 ("Bar index value of the x2 argument is too far from the current bar
+index") at the IOFED code, which stopped the whole indicator on a chart with a long history.
+
+- Cause. With auto-extend on, an FVG box's right edge is only moved on the last bar, so during the
+  historical pass `box.get_right()` still holds the edge from the bar the gap formed. When an FVG
+  gained or lost IOFED more than 10,000 bars later, its CE line was set to that old edge (bar 5140
+  while on bar 15731). Present since 25.0; it only showed once the new chart instance loaded enough
+  history.
+- Fix. When auto-extend is on, the box edge is moved to `bar_index + fvg_ext` right before the CE
+  line is set, in both places (IOFED gained, IOFED lost). With auto-extend off an FVG lives at most
+  `ext` bars (≤ 500), so that path was already safe.
+- All 98 inputs matched after deploy; the instance updated to 32.0 by itself.
+
 ## 31.0 — 2026-12-01
 
 One right edge for lines and gaps. Every line, label and gap now ends at `bar_index + line_ext`

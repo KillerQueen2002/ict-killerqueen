@@ -2369,6 +2369,10 @@ if array.size(fvg_open) > 0
                         array.set(fvg_iofed, i, false)
                         box.set_text(b, '')
                         box.set_bgcolor(b, is_bull ? fvg_bull_col : fvg_bear_col)
+                        // 01/12/2026 fix RE10026: khi auto_ext, mép phải box chỉ cập nhật ở nến cuối ⇒ trong lịch sử
+                        // box.get_right() còn ở lúc sinh; FVG mất IOFED >10.000 nến sau ⇒ x2 quá xa. Kéo theo nến hiện tại.
+                        if auto_ext
+                            box.set_right(b, bar_index + fvg_ext)
                         if not na(l)
                             line.set_x2(l, box.get_right(b))
                 else if not array.get(fvg_iofed, i)
@@ -2380,6 +2384,8 @@ if array.size(fvg_open) > 0
                         box.set_text_valign(b, text.align_center)
                         box.set_text_size(b, size.small)
                         box.set_text_color(b, color.rgb(0, 0, 0))
+                        if auto_ext
+                            box.set_right(b, bar_index + fvg_ext)
                         if not na(l)
                             line.set_x2(l, box.get_right(b) - IOFED_CE_GAP)
             if filled and hit_count == 0
