@@ -2631,8 +2631,11 @@ var int   prev_pl1_bar = na
 var float prev_pl2_val = na
 var int   prev_pl2_bar = na
 
-var bool  smt_high_drawn = false
-var bool  smt_low_drawn  = false
+// 01/12/2026 fix: trước đây 2 cờ smt_high_drawn/smt_low_drawn KHOÁ mọi SMT mới tới khi SMT đang có bị huỷ
+// ⇒ một SMT cũ không bao giờ bị phá (vd +SMT 26130.5) chặn SMT suốt nhiều ngày (ca 1/12 09:40→10:15 bị mất).
+// Nay chỉ chặn vẽ TRÙNG cùng một cặp pivot: nhớ bar của pivot mới nhất đã vẽ.
+var int   smt_high_pair_bar = na
+var int   smt_low_pair_bar  = na
 
 // ══════════════════════════════════════════
 // DETECT SMT
@@ -2673,7 +2676,7 @@ if smt_enabled
          not na(prev_ph1_bar) and not na(prev_ph2_bar) and
          math.abs(last_ph1_bar - last_ph2_bar) <= smt_lb and
          math.abs(prev_ph1_bar - prev_ph2_bar) <= smt_lb
-    if highs_close and not smt_high_drawn
+    if highs_close and (na(smt_high_pair_bar) or last_ph1_bar != smt_high_pair_bar)
         bool inst1_hh = last_ph1_val > prev_ph1_val
         bool inst1_lh = last_ph1_val < prev_ph1_val
         bool inst2_hh = last_ph2_val > prev_ph2_val
@@ -2707,7 +2710,7 @@ if smt_enabled
                 array.push(cl_pda_type,  5)
                 array.push(cl_pda_index, array.size(smt_inv_levels) - 1)
 
-            smt_high_drawn := true
+            smt_high_pair_bar := last_ph1_bar
 
     // CHECK +SMT (swing low divergence)
     bool lows_close = not na(last_pl1_bar) and not na(last_pl2_bar) and
@@ -2715,7 +2718,7 @@ if smt_enabled
          not na(prev_pl1_bar) and not na(prev_pl2_bar) and
          math.abs(last_pl1_bar - last_pl2_bar) <= smt_lb and
          math.abs(prev_pl1_bar - prev_pl2_bar) <= smt_lb
-    if lows_close and not smt_low_drawn
+    if lows_close and (na(smt_low_pair_bar) or last_pl1_bar != smt_low_pair_bar)
         bool inst1_hl = last_pl1_val > prev_pl1_val
         bool inst1_ll = last_pl1_val < prev_pl1_val
         bool inst2_hl = last_pl2_val > prev_pl2_val
@@ -2749,7 +2752,7 @@ if smt_enabled
                 array.push(cl_pda_type,  5)
                 array.push(cl_pda_index, array.size(smt_inv_levels) - 1)
 
-            smt_low_drawn := true
+            smt_low_pair_bar := last_pl1_bar
 
 // ══════════════════════════════════════════
 // INVALIDATE SMT
@@ -2769,26 +2772,6 @@ if array.size(smt_inv_levels) > 0
             array.remove(smt_is_bulls,   i)
             array.remove(smt_val1,       i)
             array.remove(smt_val2,       i)
-            if is_bull
-                smt_low_drawn := false
-                last_pl1_val  := na
-                last_pl1_bar  := na
-                last_pl2_val  := na
-                last_pl2_bar  := na
-                prev_pl1_val  := na
-                prev_pl1_bar  := na
-                prev_pl2_val  := na
-                prev_pl2_bar  := na
-            else
-                smt_high_drawn := false
-                last_ph1_val   := na
-                last_ph1_bar   := na
-                last_ph2_val   := na
-                last_ph2_bar   := na
-                prev_ph1_val   := na
-                prev_ph1_bar   := na
-                prev_ph2_val   := na
-                prev_ph2_bar   := na
 
 
 // ══════════════════════════════════════════

@@ -2,6 +2,22 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 33.0 — 2026-12-01
+
+Fix: SMT stopped appearing for days. Case found by the user on 1/12: bullish SMT 09:40 → 10:15 ET
+(MNQ higher low 27140.5 → 27154.25, MES lower low 7369.25 → 7359.5) was never drawn.
+
+- Cause. Two flags allowed only one +SMT and one −SMT at a time: after drawing one, no new SMT of
+  that side could be drawn until the existing one was invalidated. An old +SMT at 26130.5 and an old
+  −SMT at 27838 were never broken by price, so they blocked every new SMT.
+- Fix. The flags are gone. A new SMT is drawn for every new diverging pivot pair; only the same
+  pair is never drawn twice (the bar of the last drawn pivot is remembered). Invalidation still
+  removes an SMT when price breaks its extreme, but no longer wipes the pivot memory, so it cannot
+  erase an SMT that is forming at the same time.
+- After deploy the chart shows the missing +SMT at 27140.5 plus two more that had been blocked
+  (26568.75, 26964.75). Same change in the strategy (36.0 → 37.0); it only affects trades when
+  "Cần SMT" is ticked. Inputs: 98 indicator and 90 strategy, 0 differences.
+
 ## 32.0 — 2026-12-01
 
 Fix: runtime error RE10026 ("Bar index value of the x2 argument is too far from the current bar
