@@ -902,6 +902,13 @@ handle_sweep(float sweep_lvl, bool is_bsl) =>
         b_inv
     [r_high, r_low, r_bull, r_target, r_active, c_active, c_bull, c_open, c_bar, c_inv, b_active, b_lvl, b_bar, b_inv]
 
+// ALERT SWEEP (01/12/2026): ghi lại sweep mức phiên (AS/LO/NYAM/NYLU) + Daily/Weekly [old] trong nến này
+// để khối alert() cuối file báo Discord. KHÔNG tính mức đã adopt thành BSL/SSL thường, KHÔNG tính ATH.
+var string sw_alert_txt  = ''
+var bool   sw_alert_bull = false
+var float  sw_alert_lvl  = na
+sw_alert_txt := ''
+
 // ══════════════════════════════════════════
 // ATH
 // ══════════════════════════════════════════
@@ -987,6 +994,9 @@ if not na(asian_h_line)
             bb_bear_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 1
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_low
         sweep_ref_locked := false
         sweep_ref_price
@@ -1025,6 +1035,9 @@ if not na(asian_l_line)
             bb_bull_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 1
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_high
         sweep_ref_locked := false
         sweep_ref_price
@@ -1066,6 +1079,9 @@ if not na(london_h_line)
             bb_bear_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 2
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_low
         sweep_ref_locked := false
         sweep_ref_price
@@ -1104,6 +1120,9 @@ if not na(london_l_line)
             bb_bull_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 2
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_high
         sweep_ref_locked := false
         sweep_ref_price
@@ -1145,6 +1164,9 @@ if not na(ny_am_h_line)
             bb_bear_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 3
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_low
         sweep_ref_locked := false
 
@@ -1182,6 +1204,9 @@ if not na(ny_am_l_line)
             bb_bull_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 3
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_high
         sweep_ref_locked := false
 
@@ -1222,6 +1247,9 @@ if not na(ny_lu_h_line)
             bb_bear_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 4
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_low
         sweep_ref_locked := false
 
@@ -1259,6 +1287,9 @@ if not na(ny_lu_l_line)
             bb_bull_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 4
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_high
         sweep_ref_locked := false
 
@@ -1515,6 +1546,9 @@ if not na(pday_h_line)
             bb_bear_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 5
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_low
         sweep_ref_locked := false
 
@@ -1552,6 +1586,9 @@ if not na(pday_l_line)
             bb_bull_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 5
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_high
         sweep_ref_locked := false
 
@@ -1709,6 +1746,9 @@ if not na(pweek_h_line)
             bb_bear_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 6
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_low
         sweep_ref_locked := false
 
@@ -1746,6 +1786,9 @@ if not na(pweek_l_line)
             bb_bull_sweep_lvl := bi
         range_start_bar := bar_index
         setup_sweep_src := 6
+        sw_alert_txt  := array.get(cl_texts, 0)
+        sw_alert_bull := range_bull
+        sw_alert_lvl  := range_bull ? range_low : range_high
         sweep_ref_price := cf_high
         sweep_ref_locked := false
 
@@ -3324,6 +3367,7 @@ al_src     = input.string('Cả hai', 'Nguồn alert', options = ['Cả hai', 'M
 al_json    = input.bool(true, 'Định dạng Discord (JSON)',   group = 'Discord Alert', tooltip = 'Bật nếu gửi sang Discord, vì Discord chỉ nhận tin nhắn đóng gói kiểu JSON. Tắt nếu chỉ xem thông báo trong app cho dễ đọc.')
 al_tag     = input.string('', 'Tag Discord (user/role ID)', group = 'Discord Alert', tooltip = 'Dán ID để Discord tag khi có tín hiệu. Tag một người: dán dãy số, ví dụ 123456789012345678. Tag cả nhóm: thêm dấu & phía trước, ví dụ &987654321. Bỏ trống = không tag ai.')
 al_prefix  = input.string('', 'Tiền tố message',            group = 'Discord Alert')
+al_sweep   = input.bool(true, 'Báo sweep mức phiên/Daily/Weekly', group = 'Discord Alert', tooltip = 'Bắn alert() khi giá quét Asian/London/NY AM/NY Lunch H/L hoặc Daily/Weekly H/L [old] (nến đóng). Không báo mức cũ đã chuyển thành BSL/SSL thường, không báo ATH. Không phụ thuộc ô Nguồn alert / Báo LONG / SHORT. Cần alert TradingView kiểu Any alert() function call tạo trên bản script này trở về sau.')
 discord_on = input.bool(true, 'Gửi signal cho Discord watcher', group = 'Discord Alert', tooltip = 'Đường gửi Discord thứ hai, chạy riêng và không liên quan ô alert() ở trên: chương trình watcher.js trên máy bạn đọc tín hiệu từ chart rồi tự gửi vào Discord. Tắt ô này thì watcher không còn thấy tín hiệu nào nữa.')
 // 2 plot 'MDL SIG' / 'MDL ENTRY' nằm cạnh 'PDA SIG' ở CUỐI FILE (chuyển xuống 24/11/2026).
 // watcher.js phân giải plot theo TÊN (`t === 'MDL SIG'`) nên thứ tự plot là an toàn.
@@ -3427,6 +3471,15 @@ al_msg(string label, bool is_long, float sl, float tp) =>
     string out = (is_long ? '🟢 ' : '🔴 ') + tg + pfx + '**' + label + (is_long ? ' LONG' : ' SHORT') + '** | ' + syminfo.ticker + ' ' + al_tf + nl + 'Entry ' + str.tostring(close, format.mintick) + ' | SL ' + str.tostring(sl, format.mintick) + ' | TP ' + str.tostring(tp, format.mintick) + ' | Risk ' + str.tostring(rk, '#.##') + px_unit_txt
     al_json ? '{"content": "' + out + '"}' : out
 
+al_sweep_msg() =>
+    string nl  = al_json ? '\\n' : '\n'
+    string tg  = al_tagtxt()
+    string pfx = str.length(al_prefix) > 0 ? (al_json ? json_esc(al_prefix) : al_prefix) + ' ' : ''
+    string out = '🟡 ' + tg + pfx + '**SWEEP ' + (al_json ? json_esc(sw_alert_txt) : sw_alert_txt) + '** | ' + syminfo.ticker + ' ' + al_tf + nl + (sw_alert_bull ? 'Quét SSL → canh Long' : 'Quét BSL → canh Short') + ' | Cực trị ' + str.tostring(sw_alert_lvl, format.mintick) + ' | Close ' + str.tostring(close, format.mintick)
+    al_json ? '{"content": "' + out + '"}' : out
+
+if al_on and al_sweep and str.length(sw_alert_txt) > 0
+    alert(al_sweep_msg(), alert.freq_once_per_bar_close)
 if al_on and al_use_mdl and mdl_ok and al_long and mdl_bull
     alert(al_msg('MDL', true, mdl_sl, mdl_tp), alert.freq_once_per_bar_close)
 if al_on and al_use_mdl and mdl_ok and al_short and not mdl_bull

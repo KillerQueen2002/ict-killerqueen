@@ -2,6 +2,21 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 37.0 — 2026-12-01
+
+New alert: sweep of a session level or Daily/Weekly [old].
+
+- When a bar closes after sweeping Asian, London, NY AM or NY Lunch H/L, or Daily/Weekly H/L [old],
+  the dynamic `alert()` fires a message such as `🟡 SWEEP 𝑫𝒂𝒊𝒍𝒚 𝑯 [old] [sweep] | MNQ1! 1m`,
+  then `Quét BSL → canh Short | Cực trị … | Close …`. It uses the same Discord JSON, tag and
+  prefix settings as the model alerts.
+- Not reported: levels that expired unswept and became normal BSL/SSL, ATH, plain swing BSL/SSL.
+- New input "Báo sweep mức phiên/Daily/Weekly" (group Discord Alert, on by default, under
+  "Tiền tố message"). It does not depend on "Nguồn alert" or "Báo LONG / SHORT"; "Bật alert()
+  động" must be on. 99 inputs matched by name after deploy.
+- A TradingView alert pins the script version, so the alert has to be created again ("Any alert()
+  function call") on 37.0 or later to receive these messages.
+
 ## 36.0 — 2026-12-01
 
 The "2022 Model" row of the checklist no longer hangs on after the model's stop is hit. On 1/12
