@@ -1635,7 +1635,8 @@ if new_trading_week
     week_l := cf_low
     week_h_bar := bar_index
     week_l_bar := bar_index
-    // [current] label đặt NGƯỢC phía so với [old] — giống Daily [current]
+    // [current] label đặt NGƯỢC phía so với [old] — giống Daily [current]. Khi trùng mức với chữ Daily cùng
+    // phía thì lật ở nến cuối (khối "Kéo dài line/label" bên dưới).
     week_h_line  := line.new(week_h_bar, week_h, bar_index + line_ext, week_h, color = #673AB7, width = 3, style = line.style_solid)
     week_l_line  := line.new(week_l_bar, week_l, bar_index + line_ext, week_l, color = #673AB7, width = 3, style = line.style_solid)
     week_h_label := label.new(bar_index + line_ext, week_h, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
@@ -1656,13 +1657,20 @@ else if not na(week_h)
         label.set_y(week_l_label, week_l)
 
 // Kéo dài line/label theo bar hiện tại (cùng mép +line_ext)
+// 01/12/2026: chữ Weekly [current] mặc định H dưới line / L trên line. Nếu trùng mức với chữ Daily CÙNG phía
+// thì lật sang phía kia để 2 chữ không đè nhau: Daily [current] H dưới / L trên; Daily [old] H trên / L dưới.
+wk_same_px(float a, float b) => not na(a) and not na(b) and math.abs(a - b) < syminfo.mintick
 if barstate.islast
     if not na(week_h_line)
         line.set_x2(week_h_line, bar_index + line_ext)
         label.set_x(week_h_label, bar_index + line_ext)
+        bool wh_up = wk_same_px(week_h, day_h) and not wk_same_px(week_h, pday_h)
+        label.set_style(week_h_label, wh_up ? label.style_label_lower_left : label.style_label_upper_left)
     if not na(week_l_line)
         line.set_x2(week_l_line, bar_index + line_ext)
         label.set_x(week_l_label, bar_index + line_ext)
+        bool wl_down = wk_same_px(week_l, day_l) and not wk_same_px(week_l, pday_l)
+        label.set_style(week_l_label, wl_down ? label.style_label_upper_left : label.style_label_lower_left)
 
 // ══════════════════════════════════════════
 // PROCESS WEEKLY [old] SWEEPS — như Daily [old]

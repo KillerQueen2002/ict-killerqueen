@@ -2,6 +2,20 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 35.0 — 2026-12-01
+
+Weekly and Daily labels no longer sit on top of each other. Since 31.0 both end at the same column,
+so when a Weekly [current] level equals a Daily level the two texts overlapped (seen on 1/12: the
+day's high 27495 was also the week's high).
+
+- Daily labels keep their sides: [current] H below the line, L above; [old] H above, L below.
+- Weekly [current] keeps its default side (H below, L above) and flips to the other side on the
+  last bar only when it sits on the same price as a Daily label on that side. Checked on 1/12:
+  Weekly H [current] 27495 now above / Daily H [current] below; Weekly L [current] 26768.25 above /
+  Daily L [old] below.
+- 34.0 was an intermediate save that flipped Weekly [current] for good; that created a new overlap
+  with Daily L [old] and was replaced by the rule above. Drawing only; 98 inputs, 0 differences.
+
 ## 33.0 — 2026-12-01
 
 Fix: SMT stopped appearing for days. Case found by the user on 1/12: bullish SMT 09:40 → 10:15 ET
