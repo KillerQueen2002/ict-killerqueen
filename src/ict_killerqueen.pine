@@ -11,6 +11,9 @@ min_gap = input.float(10.0, 'Kích thước gap tối thiểu (point/pip)', minv
 pivot_lb = input.int(30, 'Look back ITH/ITL (nến)', minval = 1, maxval = 100, group = 'Cài đặt')
 show_swept = input.bool(true, 'Hiển thị line đã bị sweep', group = 'Cài đặt')
 int cisd_ext = 20   // ẩn khỏi Settings 31/7 — cố định 20 nến
+// 01/12/2026: MỌI line/label/gap trên chart dừng cùng một mép phải = bar_index + line_ext (= cisd_ext, 20 nến),
+// thẳng hàng BSL/SSL thường (user chốt). Không phải input ⇒ không dịch id in_N. `ext` chỉ còn là tuổi thọ FVG khi auto_ext tắt.
+int line_ext = cisd_ext
 
 fvg_bull_col = input.color(color.new(#4CAF50, 75), 'Màu FVG tăng', group = 'Màu sắc')
 fvg_bear_col = input.color(color.new(#F23645, 75), 'Màu FVG giảm', group = 'Màu sắc')
@@ -908,11 +911,11 @@ if ath_enabled and not na(ath_price)
             line.delete(ath_line)
         if not na(ath_label)
             label.delete(ath_label)
-        ath_line  := line.new(bar_index, ath_price, bar_index + ext, ath_price, color = ath_col, width = 4, style = ath_ls)
-        ath_label := label.new(bar_index + ext, ath_price, '𝑨𝑻𝑯', color = color.new(#000000, 100), textcolor = ath_col, style = label.style_label_lower_left, size = size.normal)
+        ath_line  := line.new(bar_index, ath_price, bar_index + line_ext, ath_price, color = ath_col, width = 4, style = ath_ls)
+        ath_label := label.new(bar_index + line_ext, ath_price, '𝑨𝑻𝑯', color = color.new(#000000, 100), textcolor = ath_col, style = label.style_label_lower_left, size = size.normal)
     else if barstate.islast
-        line.set_x2(ath_line, bar_index + ext)
-        label.set_x(ath_label, bar_index + ext)
+        line.set_x2(ath_line, bar_index + line_ext)
+        label.set_x(ath_label, bar_index + line_ext)
 
     if not ath_swept and not na(prev_ath_price) and cf_high > prev_ath_price
         ath_swept := true
@@ -952,8 +955,8 @@ if ath_enabled and not na(ath_price)
 // ══════════════════════════════════════════
 if not na(asian_h_line)
     if barstate.islast
-        line.set_x2(asian_h_line, bar_index)
-        label.set_x(asian_h_label, bar_index)
+        line.set_x2(asian_h_line, bar_index + line_ext)
+        label.set_x(asian_h_label, bar_index + line_ext)
     if not asian_h_swept and cf_high > asian_high
         asian_h_swept := true
         label.set_text(asian_h_label, '𝑨𝑯 [sweep]')
@@ -990,8 +993,8 @@ if not na(asian_h_line)
 
 if not na(asian_l_line)
     if barstate.islast
-        line.set_x2(asian_l_line, bar_index)
-        label.set_x(asian_l_label, bar_index)
+        line.set_x2(asian_l_line, bar_index + line_ext)
+        label.set_x(asian_l_label, bar_index + line_ext)
     if not asian_l_swept and cf_low < asian_low
         asian_l_swept := true
         label.set_text(asian_l_label, '𝑨𝑳 [sweep]')
@@ -1031,8 +1034,8 @@ if not na(asian_l_line)
 // ══════════════════════════════════════════
 if not na(london_h_line)
     if barstate.islast
-        line.set_x2(london_h_line, bar_index)
-        label.set_x(london_h_label, bar_index)
+        line.set_x2(london_h_line, bar_index + line_ext)
+        label.set_x(london_h_label, bar_index + line_ext)
     if not london_h_swept and cf_high > london_high
         london_h_swept := true
         label.set_text(london_h_label, '𝑳𝑯 [sweep]')
@@ -1069,8 +1072,8 @@ if not na(london_h_line)
 
 if not na(london_l_line)
     if barstate.islast
-        line.set_x2(london_l_line, bar_index)
-        label.set_x(london_l_label, bar_index)
+        line.set_x2(london_l_line, bar_index + line_ext)
+        label.set_x(london_l_label, bar_index + line_ext)
     if not london_l_swept and cf_low < london_low
         london_l_swept := true
         label.set_text(london_l_label, '𝑳𝑳 [sweep]')
@@ -1110,8 +1113,8 @@ if not na(london_l_line)
 // ══════════════════════════════════════════
 if not na(ny_am_h_line)
     if barstate.islast
-        line.set_x2(ny_am_h_line, bar_index)
-        label.set_x(ny_am_h_label, bar_index)
+        line.set_x2(ny_am_h_line, bar_index + line_ext)
+        label.set_x(ny_am_h_label, bar_index + line_ext)
     if not ny_am_h_swept and cf_high > ny_am_high
         ny_am_h_swept := true
         label.set_text(ny_am_h_label, '𝑵𝒀𝑨𝑴 𝑯 [sweep]')
@@ -1147,8 +1150,8 @@ if not na(ny_am_h_line)
 
 if not na(ny_am_l_line)
     if barstate.islast
-        line.set_x2(ny_am_l_line, bar_index)
-        label.set_x(ny_am_l_label, bar_index)
+        line.set_x2(ny_am_l_line, bar_index + line_ext)
+        label.set_x(ny_am_l_label, bar_index + line_ext)
     if not ny_am_l_swept and cf_low < ny_am_low
         ny_am_l_swept := true
         label.set_text(ny_am_l_label, '𝑵𝒀𝑨𝑴 𝑳 [sweep]')
@@ -1187,8 +1190,8 @@ if not na(ny_am_l_line)
 // ══════════════════════════════════════════
 if not na(ny_lu_h_line)
     if barstate.islast
-        line.set_x2(ny_lu_h_line, bar_index)
-        label.set_x(ny_lu_h_label, bar_index)
+        line.set_x2(ny_lu_h_line, bar_index + line_ext)
+        label.set_x(ny_lu_h_label, bar_index + line_ext)
     if not ny_lu_h_swept and cf_high > ny_lu_high
         ny_lu_h_swept := true
         label.set_text(ny_lu_h_label, '𝑵𝒀𝑳𝑼 𝑯 [sweep]')
@@ -1224,8 +1227,8 @@ if not na(ny_lu_h_line)
 
 if not na(ny_lu_l_line)
     if barstate.islast
-        line.set_x2(ny_lu_l_line, bar_index)
-        label.set_x(ny_lu_l_label, bar_index)
+        line.set_x2(ny_lu_l_line, bar_index + line_ext)
+        label.set_x(ny_lu_l_label, bar_index + line_ext)
     if not ny_lu_l_swept and cf_low < ny_lu_low
         ny_lu_l_swept := true
         label.set_text(ny_lu_l_label, '𝑵𝒀𝑳𝑼 𝑳 [sweep]')
@@ -1469,19 +1472,19 @@ else if not na(day_h)
 // Kéo dài line/label theo bar hiện tại
 if barstate.islast
     if not na(day_h_line)
-        line.set_x2(day_h_line, bar_index)
-        label.set_x(day_h_label, bar_index)
+        line.set_x2(day_h_line, bar_index + line_ext)
+        label.set_x(day_h_label, bar_index + line_ext)
     if not na(day_l_line)
-        line.set_x2(day_l_line, bar_index)
-        label.set_x(day_l_label, bar_index)
+        line.set_x2(day_l_line, bar_index + line_ext)
+        label.set_x(day_l_label, bar_index + line_ext)
 
 // ══════════════════════════════════════════
 // PROCESS DAILY [old] SWEEPS — như session H/L
 // ══════════════════════════════════════════
 if not na(pday_h_line)
     if barstate.islast
-        line.set_x2(pday_h_line, bar_index)
-        label.set_x(pday_h_label, bar_index)
+        line.set_x2(pday_h_line, bar_index + line_ext)
+        label.set_x(pday_h_label, bar_index + line_ext)
     if not pday_h_swept and cf_high > pday_h
         pday_h_swept := true
         label.set_text(pday_h_label, '𝑫𝒂𝒊𝒍𝒚 𝑯 [old] [sweep]')
@@ -1517,8 +1520,8 @@ if not na(pday_h_line)
 
 if not na(pday_l_line)
     if barstate.islast
-        line.set_x2(pday_l_line, bar_index)
-        label.set_x(pday_l_label, bar_index)
+        line.set_x2(pday_l_line, bar_index + line_ext)
+        label.set_x(pday_l_label, bar_index + line_ext)
     if not pday_l_swept and cf_low < pday_l
         pday_l_swept := true
         label.set_text(pday_l_label, '𝑫𝒂𝒊𝒍𝒚 𝑳 [old] [sweep]')
@@ -1600,11 +1603,11 @@ if new_trading_week
     if not na(week_h)
         pweek_h := week_h
         pweek_l := week_l
-        // Weekly dài hơn Daily 40 bar → label Weekly/Daily không chạm nhau khi trùng level
-        pweek_h_line  := line.new(math.max(week_h_bar, bar_index - 9500), pweek_h, bar_index + 40, pweek_h, color = #673AB7, width = 3, style = line.style_solid)
-        pweek_l_line  := line.new(math.max(week_l_bar, bar_index - 9500), pweek_l, bar_index + 40, pweek_l, color = #673AB7, width = 3, style = line.style_solid)
-        pweek_h_label := label.new(bar_index + 40, pweek_h, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [old]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_lower_left, size = size.normal)
-        pweek_l_label := label.new(bar_index + 40, pweek_l, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [old]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
+        // 01/12/2026: Weekly về cùng mép +line_ext như mọi line (trước dài hơn Daily 40 bar để label không chạm)
+        pweek_h_line  := line.new(math.max(week_h_bar, bar_index - 9500), pweek_h, bar_index + line_ext, pweek_h, color = #673AB7, width = 3, style = line.style_solid)
+        pweek_l_line  := line.new(math.max(week_l_bar, bar_index - 9500), pweek_l, bar_index + line_ext, pweek_l, color = #673AB7, width = 3, style = line.style_solid)
+        pweek_h_label := label.new(bar_index + line_ext, pweek_h, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [old]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_lower_left, size = size.normal)
+        pweek_l_label := label.new(bar_index + line_ext, pweek_l, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [old]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
         // BSL/SSL đang tồn tại mà trùng level Weekly [old] → xóa line BSL/SSL
         if array.size(liq_levels) > 0
             for _wi = array.size(liq_levels) - 1 to 0 by 1
@@ -1633,41 +1636,41 @@ if new_trading_week
     week_h_bar := bar_index
     week_l_bar := bar_index
     // [current] label đặt NGƯỢC phía so với [old] — giống Daily [current]
-    week_h_line  := line.new(week_h_bar, week_h, bar_index + 40, week_h, color = #673AB7, width = 3, style = line.style_solid)
-    week_l_line  := line.new(week_l_bar, week_l, bar_index + 40, week_l, color = #673AB7, width = 3, style = line.style_solid)
-    week_h_label := label.new(bar_index + 40, week_h, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
-    week_l_label := label.new(bar_index + 40, week_l, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_lower_left, size = size.normal)
+    week_h_line  := line.new(week_h_bar, week_h, bar_index + line_ext, week_h, color = #673AB7, width = 3, style = line.style_solid)
+    week_l_line  := line.new(week_l_bar, week_l, bar_index + line_ext, week_l, color = #673AB7, width = 3, style = line.style_solid)
+    week_h_label := label.new(bar_index + line_ext, week_h, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_upper_left, size = size.normal)
+    week_l_label := label.new(bar_index + line_ext, week_l, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [current]', color = color.new(#673AB7, 100), textcolor = #673AB7, style = label.style_label_lower_left, size = size.normal)
 else if not na(week_h)
     // Cập nhật liên tục trong tuần
     if cf_high > week_h
         week_h := cf_high
         week_h_bar := bar_index
         line.set_xy1(week_h_line, week_h_bar, week_h)
-        line.set_xy2(week_h_line, bar_index + 40, week_h)
+        line.set_xy2(week_h_line, bar_index + line_ext, week_h)
         label.set_y(week_h_label, week_h)
     if cf_low < week_l
         week_l := cf_low
         week_l_bar := bar_index
         line.set_xy1(week_l_line, week_l_bar, week_l)
-        line.set_xy2(week_l_line, bar_index + 40, week_l)
+        line.set_xy2(week_l_line, bar_index + line_ext, week_l)
         label.set_y(week_l_label, week_l)
 
-// Kéo dài line/label theo bar hiện tại (Weekly dài hơn Daily 40 bar → label không chạm)
+// Kéo dài line/label theo bar hiện tại (cùng mép +line_ext)
 if barstate.islast
     if not na(week_h_line)
-        line.set_x2(week_h_line, bar_index + 40)
-        label.set_x(week_h_label, bar_index + 40)
+        line.set_x2(week_h_line, bar_index + line_ext)
+        label.set_x(week_h_label, bar_index + line_ext)
     if not na(week_l_line)
-        line.set_x2(week_l_line, bar_index + 40)
-        label.set_x(week_l_label, bar_index + 40)
+        line.set_x2(week_l_line, bar_index + line_ext)
+        label.set_x(week_l_label, bar_index + line_ext)
 
 // ══════════════════════════════════════════
 // PROCESS WEEKLY [old] SWEEPS — như Daily [old]
 // ══════════════════════════════════════════
 if not na(pweek_h_line)
     if barstate.islast
-        line.set_x2(pweek_h_line, bar_index + 40)
-        label.set_x(pweek_h_label, bar_index + 40)
+        line.set_x2(pweek_h_line, bar_index + line_ext)
+        label.set_x(pweek_h_label, bar_index + line_ext)
     if not pweek_h_swept and cf_high > pweek_h
         pweek_h_swept := true
         label.set_text(pweek_h_label, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑯 [old] [sweep]')
@@ -1703,8 +1706,8 @@ if not na(pweek_h_line)
 
 if not na(pweek_l_line)
     if barstate.islast
-        line.set_x2(pweek_l_line, bar_index + 40)
-        label.set_x(pweek_l_label, bar_index + 40)
+        line.set_x2(pweek_l_line, bar_index + line_ext)
+        label.set_x(pweek_l_label, bar_index + line_ext)
     if not pweek_l_swept and cf_low < pweek_l
         pweek_l_swept := true
         label.set_text(pweek_l_label, '𝑾𝒆𝒆𝒌𝒍𝒚 𝑳 [old] [sweep]')
@@ -1900,10 +1903,18 @@ if array.size(bb_lines) > 0
             array.remove(bb_born_bars, i)
 
 // ══════════════════════════════════════════
-// (BỎ 31/7) UPDATE CISD / BB LINES — extend động
-// Line/label CISD và BB được tạo với x2 = bar_index + cisd_ext ngay tại bar sinh ra,
-// đúng bằng born + cisd_ext mà vòng lặp cũ gán lại mỗi bar → hoàn toàn no-op, đã bỏ.
+// UPDATE CISD / BB LINES — extend động (01/12/2026, thay khối no-op bỏ ngày 31/7)
+// CISD/BB còn sống thì line + label chạy theo giá tới bar_index + line_ext, cùng mép với mọi line.
 // ══════════════════════════════════════════
+if barstate.islast
+    if array.size(cisd_lines) > 0
+        for i = 0 to array.size(cisd_lines) - 1 by 1
+            line.set_x2(array.get(cisd_lines, i), bar_index + line_ext)
+            label.set_x(array.get(cisd_labels, i), bar_index + line_ext)
+    if array.size(bb_lines) > 0
+        for i = 0 to array.size(bb_lines) - 1 by 1
+            line.set_x2(array.get(bb_lines, i), bar_index + line_ext)
+            label.set_x(array.get(bb_labels, i), bar_index + line_ext)
 
 
 // ══════════════════════════════════════════
@@ -2146,9 +2157,9 @@ if is_new_day and not is_new_week and not na(prev_day_close) and ndog_enabled
         ndog_ce   = math.avg(ndog_high, ndog_low)
         date_str  = bold_day(dayofmonth) + ' ' + bold_month(month)
 
-        lh  = line.new(bar_index, ndog_high, bar_index + ext, ndog_high, color = ndog_col, width = 2, style = ndog_ls)
-        ll  = line.new(bar_index, ndog_low,  bar_index + ext, ndog_low,  color = ndog_col, width = 2, style = ndog_ls)
-        lc  = line.new(bar_index, ndog_ce,   bar_index + ext, ndog_ce,   color = ndog_col, width = 1, style = line.style_dashed)
+        lh  = line.new(bar_index, ndog_high, bar_index + line_ext, ndog_high, color = ndog_col, width = 2, style = ndog_ls)
+        ll  = line.new(bar_index, ndog_low,  bar_index + line_ext, ndog_low,  color = ndog_col, width = 2, style = ndog_ls)
+        lc  = line.new(bar_index, ndog_ce,   bar_index + line_ext, ndog_ce,   color = ndog_col, width = 1, style = line.style_dashed)
 
         lbh = label.new(bar_index, ndog_high, '𝑵𝑫𝑶𝑮 𝑯 ' + date_str, color = color.new(#000000, 100), textcolor = ndog_col, style = label.style_label_lower_left, size = size.small)
         lbl = label.new(bar_index, ndog_low,  '𝑵𝑫𝑶𝑮 𝑳 ' + date_str, color = color.new(#000000, 100), textcolor = ndog_col, style = label.style_label_upper_left, size = size.small)
@@ -2177,12 +2188,12 @@ if barstate.islast and ndog_enabled and array.size(ndog_high_lines) > 0
         label.set_textcolor(array.get(ndog_high_lbls, i), ndog_c)
         label.set_textcolor(array.get(ndog_low_lbls,  i), ndog_c)
         label.set_textcolor(array.get(ndog_ce_lbls,   i), ndog_c)
-        line.set_x2(array.get(ndog_high_lines, i), bar_index + ext)
-        line.set_x2(array.get(ndog_low_lines,  i), bar_index + ext)
-        line.set_x2(array.get(ndog_ce_lines,   i), bar_index + ext)
-        label.set_x(array.get(ndog_high_lbls,  i), bar_index + ext)
-        label.set_x(array.get(ndog_low_lbls,   i), bar_index + ext)
-        label.set_x(array.get(ndog_ce_lbls,    i), bar_index + ext)
+        line.set_x2(array.get(ndog_high_lines, i), bar_index + line_ext)
+        line.set_x2(array.get(ndog_low_lines,  i), bar_index + line_ext)
+        line.set_x2(array.get(ndog_ce_lines,   i), bar_index + line_ext)
+        label.set_x(array.get(ndog_high_lbls,  i), bar_index + line_ext)
+        label.set_x(array.get(ndog_low_lbls,   i), bar_index + line_ext)
+        label.set_x(array.get(ndog_ce_lbls,    i), bar_index + line_ext)
 
 prev_day_close := cf_close
 
@@ -2839,13 +2850,13 @@ if nwog_enabled and is_new_week and not na(prev_week_close)
     d = dayofmonth
     date_str = bold_day(dayofmonth) + ' ' + bold_month(month)
 
-    lh = line.new(bar_index, nwog_high, bar_index + ext, nwog_high, color = color.black, width = 3, style = nwog_ls)
-    ll = line.new(bar_index, nwog_low, bar_index + ext, nwog_low, color = color.black, width = 3, style = nwog_ls)
-    lc = line.new(bar_index, nwog_ce, bar_index + ext, nwog_ce, color = color.black, width = 1, style = line.style_dashed)
+    lh = line.new(bar_index, nwog_high, bar_index + line_ext, nwog_high, color = color.black, width = 3, style = nwog_ls)
+    ll = line.new(bar_index, nwog_low, bar_index + line_ext, nwog_low, color = color.black, width = 3, style = nwog_ls)
+    lc = line.new(bar_index, nwog_ce, bar_index + line_ext, nwog_ce, color = color.black, width = 1, style = line.style_dashed)
 
     lbh = label.new(bar_index, nwog_high, '𝑵𝑾𝑶𝑮 𝑯𝒊𝒈𝒉 ' + date_str, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_lower_left, size = size.normal)
     lbl = label.new(bar_index, nwog_low, '𝑵𝑾𝑶𝑮 𝑳𝒐𝒘 ' + date_str, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_upper_left, size = size.normal)
-    lbc = label.new(bar_index + ext, nwog_ce, '𝑪𝑬 𝑵𝑾𝑶𝑮 ' + date_str, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_lower_left, size = size.normal)
+    lbc = label.new(bar_index + line_ext, nwog_ce, '𝑪𝑬 𝑵𝑾𝑶𝑮 ' + date_str, color = color.new(#000000, 100), textcolor = color.rgb(0, 0, 0), style = label.style_label_lower_left, size = size.normal)
 
     array.push(nwog_high_lines, lh)
     array.push(nwog_low_lines, ll)
@@ -2882,12 +2893,12 @@ if barstate.islast and nwog_enabled and array.size(nwog_high_lines) > 0
         label.set_textcolor(array.get(nwog_high_lbls, i), nwog_c)
         label.set_textcolor(array.get(nwog_low_lbls, i), nwog_c)
         label.set_textcolor(array.get(nwog_ce_lbls, i), nwog_c)
-        line.set_x2(array.get(nwog_high_lines, i), bar_index + ext)
-        line.set_x2(array.get(nwog_low_lines, i), bar_index + ext)
-        line.set_x2(array.get(nwog_ce_lines, i), bar_index + ext)
-        label.set_x(array.get(nwog_high_lbls, i), bar_index + ext)
-        label.set_x(array.get(nwog_low_lbls, i), bar_index + ext)
-        label.set_x(array.get(nwog_ce_lbls, i), bar_index + ext)
+        line.set_x2(array.get(nwog_high_lines, i), bar_index + line_ext)
+        line.set_x2(array.get(nwog_low_lines, i), bar_index + line_ext)
+        line.set_x2(array.get(nwog_ce_lines, i), bar_index + line_ext)
+        label.set_x(array.get(nwog_high_lbls, i), bar_index + line_ext)
+        label.set_x(array.get(nwog_low_lbls, i), bar_index + line_ext)
+        label.set_x(array.get(nwog_ce_lbls, i), bar_index + line_ext)
 
 // ══════════════════════════════════════════
 // ORG + Midnight Open input
@@ -3020,11 +3031,11 @@ if is_reg_open and not is_reg_open[1] and not na(org_open_price)
         org_p50 := p50
         org_p75 := p75
 
-        org_line_0   := line.new(bar_index, org_open_price,  bar_index + ext, org_open_price,  color = org_line_col, width = 1, style = line.style_solid)
-        org_line_25  := line.new(bar_index, p25,             bar_index + ext, p25,             color = org_line_col, width = 1, style = line.style_dotted)
-        org_line_50  := line.new(bar_index, p50,             bar_index + ext, p50,             color = org_line_col, width = 1, style = line.style_dashed)
-        org_line_75  := line.new(bar_index, p75,             bar_index + ext, p75,             color = org_line_col, width = 1, style = line.style_dotted)
-        org_line_100 := line.new(bar_index, org_close_price, bar_index + ext, org_close_price, color = org_line_col, width = 1, style = line.style_solid)
+        org_line_0   := line.new(bar_index, org_open_price,  bar_index + line_ext, org_open_price,  color = org_line_col, width = 1, style = line.style_solid)
+        org_line_25  := line.new(bar_index, p25,             bar_index + line_ext, p25,             color = org_line_col, width = 1, style = line.style_dotted)
+        org_line_50  := line.new(bar_index, p50,             bar_index + line_ext, p50,             color = org_line_col, width = 1, style = line.style_dashed)
+        org_line_75  := line.new(bar_index, p75,             bar_index + line_ext, p75,             color = org_line_col, width = 1, style = line.style_dotted)
+        org_line_100 := line.new(bar_index, org_close_price, bar_index + line_ext, org_close_price, color = org_line_col, width = 1, style = line.style_solid)
 
         org_lf_q0 := linefill.new(org_line_0,   org_line_25,  color = org_q0_col)
         org_lf_q1 := linefill.new(org_line_25,  org_line_50,  color = org_q1_col)
@@ -3033,11 +3044,11 @@ if is_reg_open and not is_reg_open[1] and not na(org_open_price)
 
 // Extend mỗi bar
 if barstate.islast and org_enabled and not na(org_line_0)
-    line.set_x2(org_line_0,   bar_index + ext)
-    line.set_x2(org_line_25,  bar_index + ext)
-    line.set_x2(org_line_50,  bar_index + ext)
-    line.set_x2(org_line_75,  bar_index + ext)
-    line.set_x2(org_line_100, bar_index + ext)
+    line.set_x2(org_line_0,   bar_index + line_ext)
+    line.set_x2(org_line_25,  bar_index + line_ext)
+    line.set_x2(org_line_50,  bar_index + line_ext)
+    line.set_x2(org_line_75,  bar_index + line_ext)
+    line.set_x2(org_line_100, bar_index + line_ext)
 
 
 
@@ -3107,12 +3118,12 @@ if is_midnight and mo_enabled
         line.delete(mo_line)
     if not na(mo_label)
         label.delete(mo_label)
-    mo_line  := line.new(bar_index, cf_open, bar_index + ext, cf_open, color = mo_col, width = 1, style = line.style_dotted)
+    mo_line  := line.new(bar_index, cf_open, bar_index + line_ext, cf_open, color = mo_col, width = 1, style = line.style_dotted)
     mo_label := label.new(bar_index, cf_open, 'Midnight Open', color = color.new(#000000, 100), textcolor = mo_col, style = label.style_label_lower_left, size = size.normal)
 
 if barstate.islast and mo_enabled and not na(mo_line)
-    line.set_x2(mo_line, bar_index + ext)
-    label.set_x(mo_label, bar_index + ext)
+    line.set_x2(mo_line, bar_index + line_ext)
+    label.set_x(mo_label, bar_index + line_ext)
 
 // ══════════════════════════════════════════
 // ẨN/HIỆN SETUP CHECKLIST

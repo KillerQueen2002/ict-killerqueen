@@ -2,6 +2,24 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 28.0 — 2026-12-01
+
+One right edge for everything. Every line, label and gap now ends at `bar_index + line_ext`
+(`line_ext` = `cisd_ext` = 20 bars), the same column as normal BSL/SSL lines.
+
+- Session levels (Asian, London, NY AM, NY Lunch) and Daily H/L used to stop at the current bar;
+  they now run to the shared edge.
+- Weekly H/L used to run 40 bars past the current bar so its label would not touch Daily's; it now
+  uses the shared edge too (labels can overlap when Daily and Weekly sit on the same price).
+- CISD and BB were drawn once with a fixed end 20 bars after they formed; while alive they now
+  follow price to the shared edge (the empty update block removed on 31/7 is back with real work).
+- ATH, NDOG, NWOG, ORG and Midnight Open used the "Extend sang phải" input (50 bars); they now use
+  the shared edge. That input only sets the FVG lifetime when auto-extend is off.
+- FVG, IFVG and 1st FVG already ended there. MSS, SMT and the pts bracket still end where they
+  formed. `line_ext` is not an input, so no `in_N` id moved; all 98 inputs matched after deploy.
+- Checked on the chart: 97 lines, 43 boxes and 59 labels share one column; the only shorter lines
+  are IOFED CE lines (stop 8 bars early by design), MSS, SMT and the pts bracket.
+
 ## 27.0 — 2026-12-01
 
 New PDA: 1st FVG and 1st FVG Monday.
