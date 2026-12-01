@@ -2,6 +2,26 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 27.0 — 2026-12-01
+
+New PDA: 1st FVG and 1st FVG Monday.
+
+- Rule. The first FVG of the day (bullish or bearish, at least `min_gap` like a normal FVG) whose
+  first candle opens at 09:30 ET or later and whose third candle opens before 16:00 ET, all on the
+  same day. On Monday it is the "1st FVG Monday". Only on timeframes of 15 minutes or less.
+- It gets its own box on top of the normal FVG, with its own colour. The box is never removed by a
+  fill or an inversion and always extends to `bar_index + fvg_ext`. The normal FVG/IFVG underneath
+  keeps its usual life cycle.
+- 1st FVG is removed when a new trading day starts (18:00 ET); 1st FVG Monday stays all week and is
+  removed when a new week starts.
+- Look. Text `𝟏𝒔𝒕 𝑭𝑽𝑮` / `𝟏𝒔𝒕 𝑭𝑽𝑮 𝑴𝒐𝒏𝒅𝒂𝒚` inside the box, right-aligned, vertically centred,
+  size small, black, as for IOFED.
+- Settings: "Màu 1st FVG" (under "Màu IOFED", default #FFB300 at 70% transparency) and "Hiển thị
+  1st FVG" (under "Hiển thị IOFED"). All 98 inputs matched the snapshot by name after deploy.
+- Drawing only: no checklist, alert or strategy change.
+- Checked on the chart: 30/11 bullish 09:34 27033.75–27070.75 (Monday), 1/12 bearish 09:32
+  27209.5–27227.
+
 ## 26.0 — 2026-12-01
 
 Fix: MSS was missed when price kept pushing a few bars past the sweep before turning. Case found by

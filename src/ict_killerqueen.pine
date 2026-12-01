@@ -17,6 +17,8 @@ fvg_bear_col = input.color(color.new(#F23645, 75), 'Màu FVG giảm', group = 'M
 ifvg_col = input.color(color.new(#7E57C2, 75), 'Màu IFVG', group = 'Màu sắc')
 // IOFED (30/11/2026): user muốn ô nằm ngay dưới IFVG ⇒ CHÈN GIỮA, dịch id in_N; đã bơm lại Settings theo tên sau deploy.
 iofed_col = input.color(color.new(#808080, 75), 'Màu IOFED', group = 'Màu sắc')
+// 1st FVG (01/12/2026): chèn ngay dưới Màu IOFED (dịch id in_N như IOFED — bơm lại theo tên nếu lệch).
+first_fvg_col = input.color(color.new(#FFB300, 70), 'Màu 1st FVG', group = 'Màu sắc')
 bsl_col = input.color(#2962FF, 'Màu BSL', group = 'Màu sắc')
 ssl_col = input.color(#F23645, 'Màu SSL', group = 'Màu sắc')
 cisd_col = input.color(#F23645, 'Màu CISD', group = 'Màu sắc')
@@ -2287,6 +2289,51 @@ if is_fvg_bear
         array.push(cl_pda_index, array.size(fvg_boxes) - 1)
 
 // ══════════════════════════════════════════
+// 1st FVG / 1st FVG MONDAY (01/12/2026, luật user chốt)
+// - FVG ĐẦU TIÊN (tăng hoặc giảm, đủ min_gap như FVG thường) có nến 1 từ 09:30 ET trở đi và nến 3
+//   bắt đầu trước 16:00 ET, cùng ngày. Thứ Hai ⇒ "1st FVG Monday".
+// - Box RIÊNG, màu riêng, đè lên FVG thường; KHÔNG bị xoá khi fill/IFVG, luôn tự extend tới
+//   bar_index + fvg_ext. Chữ ghi trong box như IOFED (phải, giữa, small, đen).
+// - 1st FVG xoá khi sang ngày giao dịch mới (18:00 ET); 1st FVG Monday xoá khi sang tuần mới.
+// - Chỉ chạy trên khung ≤ 15 phút. Chỉ vẽ: không vào checklist, alert, strategy.
+// ══════════════════════════════════════════
+var box  first_fvg_box = na
+var box  first_fvg_mon_box = na
+var bool first_fvg_done = false
+string FIRST_FVG_TXT = '𝟏𝒔𝒕 𝑭𝑽𝑮'
+string FIRST_FVG_MON_TXT = '𝟏𝒔𝒕 𝑭𝑽𝑮 𝑴𝒐𝒏𝒅𝒂𝒚'
+if new_trading_week and not na(first_fvg_mon_box)
+    box.delete(first_fvg_mon_box)
+    first_fvg_mon_box := na
+if new_trading_day
+    if not na(first_fvg_box)
+        box.delete(first_fvg_box)
+        first_fvg_box := na
+    first_fvg_done := false
+int  ff_m1 = hour(time[2], 'America/New_York') * 60 + minute(time[2], 'America/New_York')
+int  ff_m3 = hour(time, 'America/New_York') * 60 + minute(time, 'America/New_York')
+bool ff_window = timeframe.isintraday and timeframe.in_seconds() <= 900 and ff_m1 >= 570 and ff_m3 < 960 and dayofmonth(time[2], 'America/New_York') == dayofmonth(time, 'America/New_York')
+if not first_fvg_done and ff_window and (is_fvg_bull or is_fvg_bear)
+    float ff_top = is_fvg_bull ? cf_low : cf_low[2]
+    float ff_bot = is_fvg_bull ? cf_high[2] : cf_high
+    bool  ff_mon = dayofweek(time, 'America/New_York') == dayofweek.monday
+    box ff_b = box.new(bar_index - 2, ff_top, bar_index + fvg_ext, ff_bot, border_color = color.new(first_fvg_col, 100), bgcolor = first_fvg_col, text = ff_mon ? FIRST_FVG_MON_TXT : FIRST_FVG_TXT, text_halign = text.align_right, text_valign = text.align_center, text_size = size.small, text_color = color.rgb(0, 0, 0))
+    if ff_mon
+        if not na(first_fvg_mon_box)
+            box.delete(first_fvg_mon_box)
+        first_fvg_mon_box := ff_b
+    else
+        if not na(first_fvg_box)
+            box.delete(first_fvg_box)
+        first_fvg_box := ff_b
+    first_fvg_done := true
+if barstate.islast
+    if not na(first_fvg_box)
+        box.set_right(first_fvg_box, bar_index + fvg_ext)
+    if not na(first_fvg_mon_box)
+        box.set_right(first_fvg_mon_box, bar_index + fvg_ext)
+
+// ══════════════════════════════════════════
 // KIỂM TRA FILL → IFVG → XÓA
 // ══════════════════════════════════════════
 // Mảng fvg_* KHÔNG BAO GIỜ bị array.remove (cl_pda_index tham chiếu theo index) nên chúng
@@ -3163,6 +3210,8 @@ show_fvg  = input.bool(true, 'Hiển thị FVG',        group = 'Hiển thị PD
 show_ifvg = input.bool(true, 'Hiển thị IFVG',       group = 'Hiển thị PDA')
 // Tắt = FVG có IOFED vẽ như FVG thường (không nền riêng, không chữ, CE đủ dài); logic không đổi.
 show_iofed = input.bool(true, 'Hiển thị IOFED',     group = 'Hiển thị PDA')
+// Tắt = ẩn box 1st FVG / 1st FVG Monday (nền + chữ); FVG/IFVG thường bên dưới không đổi.
+show_1st  = input.bool(true, 'Hiển thị 1st FVG',    group = 'Hiển thị PDA')
 show_liq  = input.bool(true, 'Hiển thị BSL/SSL',    group = 'Hiển thị PDA')
 show_cisd = input.bool(true, 'Hiển thị CISD',       group = 'Hiển thị PDA')
 show_bb   = input.bool(true, 'Hiển thị BB',         group = 'Hiển thị PDA')
@@ -3282,6 +3331,15 @@ src_day   = input.bool(false, 'Sweep: Daily H/L',         group = 'Alert theo PD
 src_week  = input.bool(false, 'Sweep: Weekly H/L',        group = 'Alert theo PDA')
 src_ath   = input.bool(false, 'Sweep: ATH',               group = 'Alert theo PDA')
 src_minor = input.bool(false, 'Sweep: BSL/SSL thường',    group = 'Alert theo PDA')
+// Ẩn 1st FVG khi tắt ô (chỉ vẽ; bật lại → recalc → màu gốc).
+if barstate.islast and not show_1st
+    if not na(first_fvg_box)
+        box.set_bgcolor(first_fvg_box, color.new(color.black, 100))
+        box.set_text_color(first_fvg_box, color.new(color.black, 100))
+    if not na(first_fvg_mon_box)
+        box.set_bgcolor(first_fvg_mon_box, color.new(color.black, 100))
+        box.set_text_color(first_fvg_mon_box, color.new(color.black, 100))
+
 // Tô nền IOFED (khối vẽ đặt sau 2 input ở trên vì Pine bắt khai báo trước khi dùng).
 if barstate.islast and array.size(fvg_open) > 0
     for _j = 0 to array.size(fvg_open) - 1 by 1
