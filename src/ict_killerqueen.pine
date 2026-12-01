@@ -1903,18 +1903,11 @@ if array.size(bb_lines) > 0
             array.remove(bb_born_bars, i)
 
 // ══════════════════════════════════════════
-// UPDATE CISD / BB LINES — extend động (01/12/2026, thay khối no-op bỏ ngày 31/7)
-// CISD/BB còn sống thì line + label chạy theo giá tới bar_index + line_ext, cùng mép với mọi line.
+// (BỎ 31/7) UPDATE CISD / BB LINES — extend động
+// Line/label CISD và BB được tạo với x2 = bar_index + cisd_ext ngay tại bar sinh ra,
+// đúng bằng born + cisd_ext mà vòng lặp cũ gán lại mỗi bar → hoàn toàn no-op, đã bỏ.
+// 01/12/2026: user chọn GIỮ CISD/BB dài cố định 20 nến tính từ lúc hình thành (không theo mép chung).
 // ══════════════════════════════════════════
-if barstate.islast
-    if array.size(cisd_lines) > 0
-        for i = 0 to array.size(cisd_lines) - 1 by 1
-            line.set_x2(array.get(cisd_lines, i), bar_index + line_ext)
-            label.set_x(array.get(cisd_labels, i), bar_index + line_ext)
-    if array.size(bb_lines) > 0
-        for i = 0 to array.size(bb_lines) - 1 by 1
-            line.set_x2(array.get(bb_lines, i), bar_index + line_ext)
-            label.set_x(array.get(bb_labels, i), bar_index + line_ext)
 
 
 // ══════════════════════════════════════════
