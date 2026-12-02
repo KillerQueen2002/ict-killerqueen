@@ -2,6 +2,22 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 38.0 — 2026-12-03
+
+New PDA: Mohark, a sibling of IOFED.
+
+- A live FVG gets a closed candle whose wick fills the whole gap (touching the far edge counts) or
+  pierces through it, while the whole body stays outside on the near side. Bullish FVG:
+  `low <= bot` and `min(open, close) > top`; bearish mirrored.
+- Same lifecycle as IOFED: lost for good once any candle closes its body into the gap. An FVG
+  already marked IOFED that later gets a Mohark candle turns into Mohark.
+- IOFED now needs the wick strictly inside the gap (`low > bot`); touching the far edge is Mohark.
+- Text `𝑴𝑶𝑯𝑨𝑹𝑲` in the box like IOFED. New inputs "Màu Mohark" (under "Màu 1st FVG") and
+  "Hiển thị Mohark" (under "Hiển thị IOFED"); 101 inputs matched by name after deploy.
+- Drawing only: checklist, alerts and the strategy are unchanged.
+- Checked: bullish FVG 25870.5–25881.75 (25/11 13:36 ET), 13:39 candle low 25868.75, body above
+  25898.5 ⇒ Mohark. The user's IOFED example (26326.75–26340.75, 27/11) is still IOFED.
+
 ## 37.0 — 2026-12-01
 
 New alert: sweep of a session level or Daily/Weekly [old].

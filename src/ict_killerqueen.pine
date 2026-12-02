@@ -22,6 +22,8 @@ ifvg_col = input.color(color.new(#7E57C2, 75), 'Màu IFVG', group = 'Màu sắc'
 iofed_col = input.color(color.new(#808080, 75), 'Màu IOFED', group = 'Màu sắc')
 // 1st FVG (01/12/2026): chèn ngay dưới Màu IOFED (dịch id in_N như IOFED — bơm lại theo tên nếu lệch).
 first_fvg_col = input.color(color.new(#FFB300, 70), 'Màu 1st FVG', group = 'Màu sắc')
+// Mohark (03/12/2026): chèn dưới Màu 1st FVG (dịch id in_N — bơm lại theo tên nếu lệch).
+mohark_col = input.color(color.new(#00BCD4, 75), 'Màu Mohark', group = 'Màu sắc')
 bsl_col = input.color(#2962FF, 'Màu BSL', group = 'Màu sắc')
 ssl_col = input.color(#F23645, 'Màu SSL', group = 'Màu sắc')
 cisd_col = input.color(#F23645, 'Màu CISD', group = 'Màu sắc')
@@ -2273,6 +2275,11 @@ var array<bool> fvg_iofed = array.new<bool>()
 var array<bool> fvg_iofed_off = array.new<bool>()
 string IOFED_TXT = '𝑰𝑶𝑭𝑬𝑫'
 int IOFED_CE_GAP = 8
+// Mohark (03/12/2026, luật user): như IOFED nhưng râu lấp FULL gap hoặc xuyên qua mép xa, thân vẫn ngoài gap.
+// Dùng chung cờ fvg_iofed ("FVG có chữ") + fvg_iofed_off (thân đã lọt vào gap); fvg_mohark phân biệt loại.
+// IOFED sau đó gặp nến Mohark ⇒ đổi sang Mohark.
+var array<bool> fvg_mohark = array.new<bool>()
+string MOHARK_TXT = '𝑴𝑶𝑯𝑨𝑹𝑲'
 
 // ══════════════════════════════════════════
 // PHÁT HIỆN FVG
@@ -2312,6 +2319,7 @@ if is_fvg_bull
     array.push(fvg_inv_lvl, na)
     array.push(fvg_iofed, false)
     array.push(fvg_iofed_off, false)
+    array.push(fvg_mohark, false)
     if cl_active and price_in_range(ce) and range_bull
         array.push(cl_texts, '+𝑭𝑽𝑮')
         array.push(cl_colors, color.new(#4CAF50, 0))
@@ -2337,6 +2345,7 @@ if is_fvg_bear
     array.push(fvg_inv_lvl, na)
     array.push(fvg_iofed, false)
     array.push(fvg_iofed_off, false)
+    array.push(fvg_mohark, false)
     if cl_active and price_in_range(ce) and not range_bull
         array.push(cl_texts, '-𝑭𝑽𝑮')
         array.push(cl_colors, color.new(#F23645, 0))
@@ -2418,6 +2427,7 @@ if array.size(fvg_open) > 0
                     array.set(fvg_iofed_off, i, true)
                     if array.get(fvg_iofed, i)
                         array.set(fvg_iofed, i, false)
+                        array.set(fvg_mohark, i, false)
                         box.set_text(b, '')
                         box.set_bgcolor(b, is_bull ? fvg_bull_col : fvg_bear_col)
                         // 01/12/2026 fix RE10026: khi auto_ext, mép phải box chỉ cập nhật ở nến cuối ⇒ trong lịch sử
@@ -2426,11 +2436,15 @@ if array.size(fvg_open) > 0
                             box.set_right(b, bar_index + fvg_ext)
                         if not na(l)
                             line.set_x2(l, box.get_right(b))
-                else if not array.get(fvg_iofed, i)
-                    bool iofed_hit = is_bull ? (cf_low <= top and cf_low >= bot and math.min(cf_open, cf_close) > top) : (cf_high >= bot and cf_high <= top and math.max(cf_open, cf_close) < bot)
-                    if iofed_hit
+                else if not array.get(fvg_mohark, i)
+                    bool body_out = is_bull ? math.min(cf_open, cf_close) > top : math.max(cf_open, cf_close) < bot
+                    // Râu chạm đúng mép xa cũng tính Mohark (user: "lấp full gap"), IOFED chỉ còn râu nằm trong gap.
+                    bool mohark_hit = body_out and (is_bull ? cf_low <= bot : cf_high >= top)
+                    bool iofed_hit = body_out and not array.get(fvg_iofed, i) and (is_bull ? (cf_low <= top and cf_low > bot) : (cf_high >= bot and cf_high < top))
+                    if mohark_hit or iofed_hit
                         array.set(fvg_iofed, i, true)
-                        box.set_text(b, IOFED_TXT)
+                        array.set(fvg_mohark, i, mohark_hit)
+                        box.set_text(b, mohark_hit ? MOHARK_TXT : IOFED_TXT)
                         box.set_text_halign(b, text.align_right)
                         box.set_text_valign(b, text.align_center)
                         box.set_text_size(b, size.small)
@@ -3267,6 +3281,8 @@ show_fvg  = input.bool(true, 'Hiển thị FVG',        group = 'Hiển thị PD
 show_ifvg = input.bool(true, 'Hiển thị IFVG',       group = 'Hiển thị PDA')
 // Tắt = FVG có IOFED vẽ như FVG thường (không nền riêng, không chữ, CE đủ dài); logic không đổi.
 show_iofed = input.bool(true, 'Hiển thị IOFED',     group = 'Hiển thị PDA')
+// Tắt = FVG có Mohark vẽ như FVG thường (giống ô IOFED).
+show_mohark = input.bool(true, 'Hiển thị Mohark',   group = 'Hiển thị PDA')
 // Tắt = ẩn box 1st FVG / 1st FVG Monday (nền + chữ); FVG/IFVG thường bên dưới không đổi.
 show_1st  = input.bool(true, 'Hiển thị 1st FVG',    group = 'Hiển thị PDA')
 show_liq  = input.bool(true, 'Hiển thị BSL/SSL',    group = 'Hiển thị PDA')
@@ -3405,9 +3421,10 @@ if barstate.islast and array.size(fvg_open) > 0
         if array.get(fvg_iofed, _i) and array.get(fvg_hit_count, _i) == 0 and not array.get(fvg_filled, _i)
             box  _b = array.get(fvg_boxes, _i)
             line _c = array.get(fvg_ces, _i)
-            if show_iofed
+            bool _mo = array.get(fvg_mohark, _i)
+            if _mo ? show_mohark : show_iofed
                 if show_fvg
-                    box.set_bgcolor(_b, iofed_col)
+                    box.set_bgcolor(_b, _mo ? mohark_col : iofed_col)
             else
                 box.set_text(_b, '')
                 if not na(_c)
@@ -3574,7 +3591,7 @@ if barstate.islast and vf_on
                 box  _fb = array.get(fvg_boxes, _i)
                 line _fc = array.get(fvg_ces, _i)
                 if not na(_fb)
-                    box.set_bgcolor(_fb, _vis ? (_ifvg ? ifvg_col : array.get(fvg_iofed, _i) and show_iofed ? iofed_col : (array.get(fvg_bulls, _i) ? fvg_bull_col : fvg_bear_col)) : pda_hid)
+                    box.set_bgcolor(_fb, _vis ? (_ifvg ? ifvg_col : array.get(fvg_iofed, _i) and (array.get(fvg_mohark, _i) ? show_mohark : show_iofed) ? (array.get(fvg_mohark, _i) ? mohark_col : iofed_col) : (array.get(fvg_bulls, _i) ? fvg_bull_col : fvg_bear_col)) : pda_hid)
                     box.set_text_color(_fb, _vis ? color.rgb(0, 0, 0) : pda_hid)
                 if not na(_fc)
                     line.set_color(_fc, _vis ? (_ifvg ? color.new(#7E57C2, 0) : color.rgb(0, 0, 0)) : pda_hid)
