@@ -2,6 +2,14 @@
 
 Version numbers are the script version on TradingView, not the Pine language version.
 
+## 39.0 — 2026-12-03
+
+IOFED and Mohark boxes now use their colours from Settings. The background was only painted on the
+last bar for FVGs still in `fvg_open`; an FVG that expired (after `ext` bars, auto extend off) left
+that list but kept its box, so it stayed in the plain FVG colour (43/43 labelled boxes on 3/12).
+The colour is now set when the IOFED/Mohark candle appears. Turning "Hiển thị IOFED"/"Hiển thị
+Mohark" off resets every such box, expired ones included. 101 inputs matched by name.
+
 ## 38.0 — 2026-12-03
 
 New PDA: Mohark, a sibling of IOFED.
