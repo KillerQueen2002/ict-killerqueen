@@ -2000,6 +2000,19 @@ var float mss_l_ext = na           // high cao nhất kể từ nến sweep BSL
 var bool  mss_h_armed = false      // setup tăng (quét SSL) đang chờ +MSS
 var int   mss_h_sweep_bar = na
 var float mss_h_ext = na           // low thấp nhất kể từ nến sweep SSL
+// 04/12/2026 (user chốt): TÁCH vẽ / tín hiệu. mss_tgt_* = mục tiêu VẼ (gắn lại khi giá làm cực trị mới);
+// mss_sig_* = mục tiêu TÍN HIỆU theo luật cũ (bản 38: xoá khi đóng vượt cực trị, chờ đỉnh/đáy MỚI) —
+// checklist / 2022 Model / alert chỉ nhận MSS khi mss_sig_* bị phá, khớp strategy (backtest 04/12: bắt sớm PF 0,50).
+var float mss_sig_h = na
+var int   mss_sig_h_cap = na
+var float mss_sig_h_inv = na
+var bool  mss_sig_h_armed = false
+var int   mss_h_disp_idx = na      // index trong mss_lines của line +MSS đã vẽ cho setup hiện tại
+var float mss_sig_l = na
+var int   mss_sig_l_cap = na
+var float mss_sig_l_inv = na
+var bool  mss_sig_l_armed = false
+var int   mss_l_disp_idx = na
 // 2022 MODEL: m22_ok/m22_sweep_bar khai báo ở CHECKLIST STATE (đầu file);
 // xóa tên model tại block CISD confirm (sweep mới + CISD mới), không reset ở sweep
 
@@ -2027,6 +2040,13 @@ if range_active and range_start_bar == bar_index
         mss_h_armed := true
         mss_h_sweep_bar := bar_index
         mss_h_ext := range_low
+        mss_sig_h_armed := true
+        mss_h_disp_idx := na
+        mss_sig_h := na
+        if not na(last_sth_val) and last_sth_val > cf_close
+            mss_sig_h := last_sth_val
+            mss_sig_h_inv := range_low
+            mss_sig_h_cap := bar_index
         if not na(last_sth_val) and last_sth_val > cf_close
             mss_tgt_h := last_sth_val
             mss_tgt_h_bar := last_sth_bar
@@ -2037,6 +2057,13 @@ if range_active and range_start_bar == bar_index
         mss_l_armed := true
         mss_l_sweep_bar := bar_index
         mss_l_ext := range_high
+        mss_sig_l_armed := true
+        mss_l_disp_idx := na
+        mss_sig_l := na
+        if not na(last_stl_val) and last_stl_val < cf_close
+            mss_sig_l := last_stl_val
+            mss_sig_l_inv := range_high
+            mss_sig_l_cap := bar_index
         if not na(last_stl_val) and last_stl_val < cf_close
             mss_tgt_l := last_stl_val
             mss_tgt_l_bar := last_stl_bar
@@ -2045,6 +2072,11 @@ if range_active and range_start_bar == bar_index
 
 // Hết hạn target: nến đóng vượt cực trị thật của cú sweep (mss_tgt_*_inv = *_ext của bar trước)
 // → chỉ xoá mục tiêu đang chờ; nếu setup còn sống, đáy/đỉnh mới sau đó sẽ gắn mục tiêu lại.
+// Tín hiệu: hết hạn kiểu cũ (bỏ trống, chờ đỉnh/đáy MỚI xác nhận)
+if not na(mss_sig_h) and not na(mss_sig_h_inv) and bar_index > mss_sig_h_cap and cf_close < mss_sig_h_inv
+    mss_sig_h := na
+if not na(mss_sig_l) and not na(mss_sig_l_inv) and bar_index > mss_sig_l_cap and cf_close > mss_sig_l_inv
+    mss_sig_l := na
 // 04/12/2026 (user duyệt): setup còn sống mà giá chỉ làm đáy/đỉnh mới ⇒ gắn lại đỉnh/đáy ngắn hạn gần nhất
 // (còn chưa bị lấy) thay vì bỏ trống — ca 04/12: đỉnh 00:38 ET 27035.5 bị xoá lúc 00:56 (ngay sau sweep 00:55).
 if not na(mss_tgt_h) and not na(mss_tgt_h_inv) and bar_index > mss_tgt_h_cap and cf_close < mss_tgt_h_inv
@@ -2065,9 +2097,9 @@ if not na(mss_tgt_l) and not na(mss_tgt_l_inv) and bar_index > mss_tgt_l_cap and
         mss_tgt_l_bar := na
 
 // Cập nhật cực trị kể từ nến sweep
-if bar_conf and mss_l_armed and bar_index > mss_l_sweep_bar
+if bar_conf and (mss_l_armed or mss_sig_l_armed) and bar_index > mss_l_sweep_bar
     mss_l_ext := math.max(mss_l_ext, cf_high)
-if bar_conf and mss_h_armed and bar_index > mss_h_sweep_bar
+if bar_conf and (mss_h_armed or mss_sig_h_armed) and bar_index > mss_h_sweep_bar
     mss_h_ext := math.min(mss_h_ext, cf_low)
 
 // Dừng săn khi setup không còn (range đóng, đổi chiều hoặc có sweep mới)
@@ -2075,6 +2107,10 @@ if mss_l_armed and not (range_active and not range_bull and range_start_bar == m
     mss_l_armed := false
 if mss_h_armed and not (range_active and range_bull and range_start_bar == mss_h_sweep_bar)
     mss_h_armed := false
+if mss_sig_l_armed and not (range_active and not range_bull and range_start_bar == mss_l_sweep_bar)
+    mss_sig_l_armed := false
+if mss_sig_h_armed and not (range_active and range_bull and range_start_bar == mss_h_sweep_bar)
+    mss_sig_h_armed := false
 
 // (1) Dời mục tiêu theo đáy/đỉnh ngắn hạn mới xác nhận SAU nến sweep (vẫn chỉ nhận mức chưa bị lấy)
 if mss_l_armed and not na(mss_pl) and bar_index > mss_l_sweep_bar and last_stl_val < cf_close
@@ -2086,11 +2122,36 @@ if mss_h_armed and not na(mss_ph) and bar_index > mss_h_sweep_bar and last_sth_v
     mss_tgt_h_bar := last_sth_bar
     mss_tgt_h_cap := bar_index
 
+if mss_sig_l_armed and not na(mss_pl) and bar_index > mss_l_sweep_bar and last_stl_val < cf_close
+    mss_sig_l := last_stl_val
+    mss_sig_l_cap := bar_index
+if mss_sig_h_armed and not na(mss_ph) and bar_index > mss_h_sweep_bar and last_sth_val > cf_close
+    mss_sig_h := last_sth_val
+    mss_sig_h_cap := bar_index
+if mss_sig_l_armed and not na(mss_sig_l)
+    mss_sig_l_inv := mss_l_ext
+if mss_sig_h_armed and not na(mss_sig_h)
+    mss_sig_h_inv := mss_h_ext
+
 // (2) Khi còn săn: mốc hết hạn/huỷ của mục tiêu bám cực trị thật
 if mss_l_armed and not na(mss_tgt_l)
     mss_tgt_l_inv := mss_l_ext
 if mss_h_armed and not na(mss_tgt_h)
     mss_tgt_h_inv := mss_h_ext
+
+// Vẽ 1 MSS (line + nhãn) và đẩy vào mảng; trả index. Hàm hoá 04/12 để thân script không vượt giới hạn Pine.
+f_mss_draw(float lvl, int x1, float inv, bool bull) =>
+    array.push(mss_lines, line.new(x1, lvl, bar_index, lvl, color=color.red, width=1, style=line.style_dashed))
+    array.push(mss_labels, label.new(math.round((x1 + bar_index) / 2), lvl, bull ? '+𝑴𝑺𝑺' : '-𝑴𝑺𝑺', color=color.new(#000000, 100), textcolor=color.rgb(0, 0, 0), style=bull ? label.style_label_down : label.style_label_up, size=size.small))
+    array.push(mss_inv_levels, inv)
+    array.push(mss_is_bulls, bull)
+    array.size(mss_lines) - 1
+
+f_cl_mss(string txt, int idx) =>
+    array.push(cl_texts, txt)
+    array.push(cl_colors, color.red)
+    array.push(cl_pda_type, 6)
+    array.push(cl_pda_index, idx)
 
 // ══════════════════════════════════════════
 // DETECT MSS — nến đóng thân xuyên qua mức đã ghi nhớ
@@ -2100,47 +2161,34 @@ if mss_h_armed and not na(mss_tgt_h)
 // ══════════════════════════════════════════
 // +MSS: close đóng thân vượt lên ITH đã ghi nhớ
 if not na(mss_tgt_h) and not na(mss_tgt_h_bar) and cf_close > mss_tgt_h
-    l = line.new(mss_tgt_h_bar, mss_tgt_h, bar_index, mss_tgt_h,
-         color=color.red, width=1, style=line.style_dashed)
-    int   mid_bar_h = math.round((mss_tgt_h_bar + bar_index) / 2)
-    lb = label.new(mid_bar_h, mss_tgt_h, '+𝑴𝑺𝑺',
-         color=color.new(#000000, 100), textcolor=color.rgb(0, 0, 0),
-         style=label.style_label_down, size=size.small)
-    array.push(mss_lines,      l)
-    array.push(mss_labels,     lb)
-    array.push(mss_inv_levels, mss_tgt_h_inv)
-    array.push(mss_is_bulls,   true)
-    // Checklist: chỉ thêm khi setup hiện tại còn sống và cùng hướng (giống CISD)
-    if cl_active and range_bull
-        array.push(cl_texts, '+𝑴𝑺𝑺')
-        array.push(cl_colors, color.red)
-        array.push(cl_pda_type, 6)
-        array.push(cl_pda_index, array.size(mss_lines) - 1)
+    mss_h_disp_idx := f_mss_draw(mss_tgt_h, mss_tgt_h_bar, mss_tgt_h_inv, true)
     mss_tgt_h := na
     mss_tgt_h_bar := na
     mss_h_armed := false
 
 // -MSS: close đóng thân phá xuống ITL đã ghi nhớ
 if not na(mss_tgt_l) and not na(mss_tgt_l_bar) and cf_close < mss_tgt_l
-    l = line.new(mss_tgt_l_bar, mss_tgt_l, bar_index, mss_tgt_l,
-         color=color.red, width=1, style=line.style_dashed)
-    int   mid_bar_l = math.round((mss_tgt_l_bar + bar_index) / 2)
-    lb = label.new(mid_bar_l, mss_tgt_l, '-𝑴𝑺𝑺',
-         color=color.new(#000000, 100), textcolor=color.rgb(0, 0, 0),
-         style=label.style_label_up, size=size.small)
-    array.push(mss_lines,      l)
-    array.push(mss_labels,     lb)
-    array.push(mss_inv_levels, mss_tgt_l_inv)
-    array.push(mss_is_bulls,   false)
-    // Checklist: chỉ thêm khi setup hiện tại còn sống và cùng hướng (giống CISD)
-    if cl_active and not range_bull
-        array.push(cl_texts, '-𝑴𝑺𝑺')
-        array.push(cl_colors, color.red)
-        array.push(cl_pda_type, 6)
-        array.push(cl_pda_index, array.size(mss_lines) - 1)
+    mss_l_disp_idx := f_mss_draw(mss_tgt_l, mss_tgt_l_bar, mss_tgt_l_inv, false)
     mss_tgt_l := na
     mss_tgt_l_bar := na
     mss_l_armed := false
+
+// TÍN HIỆU MSS (luật cũ): mới vào checklist ⇒ 2022 Model / alert. Trỏ vào line đã vẽ của setup;
+// nếu chưa có line (hiếm: line đã bị huỷ) thì vẽ line tại mức tín hiệu như bản cũ.
+if not na(mss_sig_h) and cf_close > mss_sig_h
+    if na(mss_h_disp_idx)
+        mss_h_disp_idx := f_mss_draw(mss_sig_h, bar_index - 1, mss_sig_h_inv, true)
+    if cl_active and range_bull
+        f_cl_mss('+𝑴𝑺𝑺', mss_h_disp_idx)
+    mss_sig_h := na
+    mss_sig_h_armed := false
+if not na(mss_sig_l) and cf_close < mss_sig_l
+    if na(mss_l_disp_idx)
+        mss_l_disp_idx := f_mss_draw(mss_sig_l, bar_index - 1, mss_sig_l_inv, false)
+    if cl_active and not range_bull
+        f_cl_mss('-𝑴𝑺𝑺', mss_l_disp_idx)
+    mss_sig_l := na
+    mss_sig_l_armed := false
 
 // ══════════════════════════════════════════
 // INVALIDATE MSS
@@ -2156,6 +2204,8 @@ if array.size(mss_lines) > 0
             array.remove(mss_labels,     i)
             array.remove(mss_inv_levels, i)
             array.remove(mss_is_bulls,   i)
+            mss_h_disp_idx := na(mss_h_disp_idx) ? na : mss_h_disp_idx == i ? na : mss_h_disp_idx > i ? mss_h_disp_idx - 1 : mss_h_disp_idx
+            mss_l_disp_idx := na(mss_l_disp_idx) ? na : mss_l_disp_idx == i ? na : mss_l_disp_idx > i ? mss_l_disp_idx - 1 : mss_l_disp_idx
 
 // ══════════════════════════════════════════
 // NDOG SETTINGS + STATE
