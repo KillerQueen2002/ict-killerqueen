@@ -2732,7 +2732,7 @@ f_cl_latest_per_type() =>
                 array.push(out, i)
     out
 
-max_rows = 13  // 04/12/2026: 9 → 13 (12 hàng PDA) — ca 04/12 có 9 PDA, +MSS bị cắt
+max_rows = 8  // 04/12/2026: 7 hàng PDA (mỗi loại 1 dòng: sweep/CISD/BB/FVG/IFVG/SMT/MSS) + 1 hàng model
 total_rows = 1 + max_rows
 var table checklist = table.new(position.middle_left, 1, total_rows, bgcolor = color.white, border_color = color.gray, border_width = 1, frame_color = color.gray, frame_width = 1)
 
