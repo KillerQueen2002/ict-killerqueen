@@ -2045,12 +2045,24 @@ if range_active and range_start_bar == bar_index
 
 // Hết hạn target: nến đóng vượt cực trị thật của cú sweep (mss_tgt_*_inv = *_ext của bar trước)
 // → chỉ xoá mục tiêu đang chờ; nếu setup còn sống, đáy/đỉnh mới sau đó sẽ gắn mục tiêu lại.
+// 04/12/2026 (user duyệt): setup còn sống mà giá chỉ làm đáy/đỉnh mới ⇒ gắn lại đỉnh/đáy ngắn hạn gần nhất
+// (còn chưa bị lấy) thay vì bỏ trống — ca 04/12: đỉnh 00:38 ET 27035.5 bị xoá lúc 00:56 (ngay sau sweep 00:55).
 if not na(mss_tgt_h) and not na(mss_tgt_h_inv) and bar_index > mss_tgt_h_cap and cf_close < mss_tgt_h_inv
-    mss_tgt_h := na
-    mss_tgt_h_bar := na
+    if mss_h_armed and not na(last_sth_val) and last_sth_val > cf_close
+        mss_tgt_h := last_sth_val
+        mss_tgt_h_bar := last_sth_bar
+        mss_tgt_h_cap := bar_index
+    else
+        mss_tgt_h := na
+        mss_tgt_h_bar := na
 if not na(mss_tgt_l) and not na(mss_tgt_l_inv) and bar_index > mss_tgt_l_cap and cf_close > mss_tgt_l_inv
-    mss_tgt_l := na
-    mss_tgt_l_bar := na
+    if mss_l_armed and not na(last_stl_val) and last_stl_val < cf_close
+        mss_tgt_l := last_stl_val
+        mss_tgt_l_bar := last_stl_bar
+        mss_tgt_l_cap := bar_index
+    else
+        mss_tgt_l := na
+        mss_tgt_l_bar := na
 
 // Cập nhật cực trị kể từ nến sweep
 if bar_conf and mss_l_armed and bar_index > mss_l_sweep_bar
