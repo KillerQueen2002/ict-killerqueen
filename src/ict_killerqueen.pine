@@ -3285,8 +3285,10 @@ show_ifvg = input.bool(true, 'Hiển thị IFVG',       group = 'Hiển thị PD
 show_iofed = input.bool(true, 'Hiển thị IOFED',     group = 'Hiển thị PDA')
 // Tắt = FVG có Mohark vẽ như FVG thường (giống ô IOFED).
 show_mohark = input.bool(true, 'Hiển thị Mohark',   group = 'Hiển thị PDA')
-// Tắt = ẩn box 1st FVG / 1st FVG Monday (nền + chữ); FVG/IFVG thường bên dưới không đổi.
+// Tắt = ẩn box 1st FVG (nền + chữ); FVG/IFVG thường bên dưới không đổi.
 show_1st  = input.bool(true, 'Hiển thị 1st FVG',    group = 'Hiển thị PDA')
+// 04/12/2026: ô riêng cho 1st FVG Monday (chèn giữa ⇒ dịch id in_N — bơm lại theo tên).
+show_1st_mon = input.bool(true, 'Hiển thị 1st FVG Monday', group = 'Hiển thị PDA')
 show_liq  = input.bool(true, 'Hiển thị BSL/SSL',    group = 'Hiển thị PDA')
 show_cisd = input.bool(true, 'Hiển thị CISD',       group = 'Hiển thị PDA')
 show_bb   = input.bool(true, 'Hiển thị BB',         group = 'Hiển thị PDA')
@@ -3408,10 +3410,10 @@ src_week  = input.bool(false, 'Sweep: Weekly H/L',        group = 'Alert theo PD
 src_ath   = input.bool(false, 'Sweep: ATH',               group = 'Alert theo PDA')
 src_minor = input.bool(false, 'Sweep: BSL/SSL thường',    group = 'Alert theo PDA')
 // Ẩn 1st FVG khi tắt ô (chỉ vẽ; bật lại → recalc → màu gốc).
-if barstate.islast and not show_1st
-    if not na(first_fvg_box)
-        box.set_bgcolor(first_fvg_box, color.new(color.black, 100))
-        box.set_text_color(first_fvg_box, color.new(color.black, 100))
+if barstate.islast and not show_1st and not na(first_fvg_box)
+    box.set_bgcolor(first_fvg_box, color.new(color.black, 100))
+    box.set_text_color(first_fvg_box, color.new(color.black, 100))
+if barstate.islast and not show_1st_mon
     if not na(first_fvg_mon_box)
         box.set_bgcolor(first_fvg_mon_box, color.new(color.black, 100))
         box.set_text_color(first_fvg_mon_box, color.new(color.black, 100))
