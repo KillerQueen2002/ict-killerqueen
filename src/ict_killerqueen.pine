@@ -2716,6 +2716,22 @@ if not na(sweep_ref_price)
 // ══════════════════════════════════════════
 // CHECKLIST TABLE
 // ══════════════════════════════════════════
+// Index các mục checklist cần hiện: bỏ mục nếu phía sau còn mục CÙNG loại (giữ thứ tự gốc).
+f_cl_latest_per_type() =>
+    array<int> out = array.new<int>()
+    int n = array.size(cl_pda_type)
+    if n > 0  // Pine: `for 0 to -1` vẫn chạy (đếm lùi)
+        for i = 0 to n - 1 by 1
+            bool later = false
+            if i < n - 1
+                for j = i + 1 to n - 1 by 1
+                    if array.get(cl_pda_type, j) == array.get(cl_pda_type, i)
+                        later := true
+                        break
+            if not later
+                array.push(out, i)
+    out
+
 max_rows = 13  // 04/12/2026: 9 → 13 (12 hàng PDA) — ca 04/12 có 9 PDA, +MSS bị cắt
 total_rows = 1 + max_rows
 var table checklist = table.new(position.middle_left, 1, total_rows, bgcolor = color.white, border_color = color.gray, border_width = 1, frame_color = color.gray, frame_width = 1)
@@ -2724,9 +2740,12 @@ if barstate.islast
     table.cell(checklist, 0, 0, '  𝑺𝒆𝒕𝒖𝒑 𝑪𝒉𝒆𝒄𝒌𝒍𝒊𝒔𝒕  ', text_color = color.white, text_size = size.normal, bgcolor = color.new(#2962FF, 20))
 
     // PDA dùng max_rows-1 hàng đầu; hàng cuối dành riêng cho tên model
+    // 04/12/2026 (user): mỗi loại PDA chỉ hiện mục MỚI NHẤT (chỉ lọc hiển thị; m22/alert vẫn đọc đủ cl_*)
+    cl_show = f_cl_latest_per_type()
     for r = 0 to max_rows - 2 by 1
-        if r < array.size(cl_texts)
-            table.cell(checklist, 0, r + 1, '  ' + array.get(cl_texts, r) + '  ', text_color = array.get(cl_colors, r), text_size = size.normal, bgcolor = color.white)
+        if r < array.size(cl_show)
+            int k = array.get(cl_show, r)
+            table.cell(checklist, 0, r + 1, '  ' + array.get(cl_texts, k) + '  ', text_color = array.get(cl_colors, k), text_size = size.normal, bgcolor = color.white)
         else
             table.cell(checklist, 0, r + 1, '', text_color = color.white, text_size = size.normal, bgcolor = color.white)
     // Hàng cuối: tên model nhận diện được (2022 = sweep + FVG displacement + MSS).
