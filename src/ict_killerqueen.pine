@@ -3529,7 +3529,9 @@ if barstate.islast and (not show_iofed or not show_mohark) and array.size(fvg_bo
             box.set_text(_b, '')
             if show_fvg
                 box.set_bgcolor(_b, array.get(fvg_bulls, _i) ? fvg_bull_col : fvg_bear_col)
-            if not na(_c)
+            // 06/12/2026 fix RE10026: auto_ext tắt ⇒ box hết hạn giữ mép phải cũ, có cái >10.000 nến ⇒ Pine cấm set x.
+            // shortcut: CE của box quá cũ giữ nguyên độ dài, chỉ nằm ngoài vùng ~9.500 nến gần nhất.
+            if not na(_c) and bar_index - box.get_right(_b) < 9500
                 line.set_x2(_c, box.get_right(_b))
 
 bool src_any = src_as or src_lo or src_nyam or src_nylu or src_day or src_week or src_ath or src_minor
