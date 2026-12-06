@@ -4,32 +4,44 @@ indicator('ICT all for one', overlay = true, max_boxes_count = 500, max_lines_co
 // ══════════════════════════════════════════
 // CÀI ĐẶT
 // ══════════════════════════════════════════
-ext = input.int(50, 'Extend sang phải (gap)', minval = 1, maxval = 500, group = 'Cài đặt')
-auto_ext = input.bool(false, 'Tự động extend đến khi bị fill', group = 'Cài đặt')
-show_ce = input.bool(true, 'Hiển thị CE', group = 'Cài đặt')
-min_gap = input.float(10.0, 'Kích thước gap tối thiểu (point/pip)', minval = 1, group = 'Cài đặt')
-pivot_lb = input.int(30, 'Look back ITH/ITL (nến)', minval = 1, maxval = 100, group = 'Cài đặt')
-show_swept = input.bool(true, 'Hiển thị line đã bị sweep', group = 'Cài đặt')
-int cisd_ext = 20   // ẩn khỏi Settings 31/7 — cố định 20 nến
-// 01/12/2026: MỌI line/label/gap trên chart dừng cùng một mép phải = bar_index + line_ext (= cisd_ext, 20 nến),
-// thẳng hàng BSL/SSL thường (user chốt). Không phải input ⇒ không dịch id in_N. `ext` chỉ còn là tuổi thọ FVG khi auto_ext tắt.
-int line_ext = cisd_ext
-
+// 06/12/2026: MỌI input khai báo ở khối này, xếp theo thứ tự hiện trong Settings (nhóm → ô).
+// Thêm ô mới: chèn đúng nhóm/vị trí ở đây; id in_N sẽ dịch ⇒ nạp lại Settings theo TÊN ô.
+// ── Cài đặt chung
+ext = input.int(50, 'Extend sang phải (gap)', minval = 1, maxval = 500, group = 'Cài đặt chung')
+auto_ext = input.bool(false, 'Tự động extend đến khi bị fill', group = 'Cài đặt chung')
+min_gap = input.float(10.0, 'Kích thước gap tối thiểu (point/pip)', minval = 1, group = 'Cài đặt chung')
+pivot_lb = input.int(30, 'Look back ITH/ITL (nến)', minval = 1, maxval = 100, group = 'Cài đặt chung')
+show_ce = input.bool(true, 'Hiển thị CE', group = 'Cài đặt chung')
+show_swept = input.bool(true, 'Hiển thị line đã bị sweep', group = 'Cài đặt chung')
+// ── Hiển thị PDA
+show_fvg  = input.bool(true, 'Hiển thị FVG',        group = 'Hiển thị PDA')
+show_ifvg = input.bool(true, 'Hiển thị IFVG',       group = 'Hiển thị PDA')
+show_iofed = input.bool(true, 'Hiển thị IOFED',     group = 'Hiển thị PDA')
+show_mohark = input.bool(true, 'Hiển thị Mohark',   group = 'Hiển thị PDA')
+show_1st  = input.bool(true, 'Hiển thị 1st FVG',    group = 'Hiển thị PDA')
+show_1st_mon = input.bool(true, 'Hiển thị 1st FVG Monday', group = 'Hiển thị PDA')
+show_liq  = input.bool(true, 'Hiển thị BSL/SSL',    group = 'Hiển thị PDA')
+show_cisd = input.bool(true, 'Hiển thị CISD',       group = 'Hiển thị PDA')
+show_bb   = input.bool(true, 'Hiển thị BB',         group = 'Hiển thị PDA')
+show_mss  = input.bool(true, 'Hiển thị MSS',        group = 'Hiển thị PDA')
+show_dhl  = input.bool(true, 'Hiển thị Daily H/L',  group = 'Hiển thị PDA')
+show_whl  = input.bool(true, 'Hiển thị Weekly H/L', group = 'Hiển thị PDA')
+// ── Lọc hiển thị
+vf_on   = input.bool(false, 'Bật lọc hiển thị', group = 'Lọc hiển thị', tooltip = 'Chỉ giấu bớt cho đỡ rối mắt, KHÔNG bỏ bớt tính toán: sweep, CISD, BB, MSS, checklist và alert vẫn chạy đầy đủ y như khi tắt ô này (khác hẳn việc hạ Look back ITH/ITL). Chỉ giấu hai thứ: gap thường và liquidity thường. IFVG, CISD, BB, MSS và các mốc phiên/Daily/Weekly/NWOG/NDOG/ATH luôn hiện.')
+vf_dist = input.float(0, 'Ẩn khi xa giá quá (điểm)', minval = 0, step = 5, group = 'Lọc hiển thị', tooltip = 'Cái nào cách giá hiện tại xa hơn số điểm này thì giấu đi. Với gap thì đo tới mép gần nhất, giá đang nằm trong gap coi như 0 điểm. Điền 0 = không dùng tiêu chí này.')
+vf_keep = input.int(0, 'Chỉ giữ N cái mới nhất', minval = 0, group = 'Lọc hiển thị', tooltip = 'Giữ lại bấy nhiêu cái mới nhất, cũ hơn thì giấu. Đếm riêng từng nhóm: gap thường một bên, liquidity thường một bên. Chỉ đếm những cái đã lọt qua ô khoảng cách ở trên. Điền 0 = không dùng tiêu chí này.')
+// ── Màu sắc
 fvg_bull_col = input.color(color.new(#4CAF50, 75), 'Màu FVG tăng', group = 'Màu sắc')
 fvg_bear_col = input.color(color.new(#F23645, 75), 'Màu FVG giảm', group = 'Màu sắc')
 ifvg_col = input.color(color.new(#7E57C2, 75), 'Màu IFVG', group = 'Màu sắc')
-// IOFED (30/11/2026): user muốn ô nằm ngay dưới IFVG ⇒ CHÈN GIỮA, dịch id in_N; đã bơm lại Settings theo tên sau deploy.
 iofed_col = input.color(color.new(#808080, 75), 'Màu IOFED', group = 'Màu sắc')
-// 1st FVG (01/12/2026): chèn ngay dưới Màu IOFED (dịch id in_N như IOFED — bơm lại theo tên nếu lệch).
 first_fvg_col = input.color(color.new(#FFB300, 70), 'Màu 1st FVG', group = 'Màu sắc')
-// Mohark (03/12/2026): chèn dưới Màu 1st FVG (dịch id in_N — bơm lại theo tên nếu lệch).
 mohark_col = input.color(color.new(#00BCD4, 75), 'Màu Mohark', group = 'Màu sắc')
 bsl_col = input.color(#2962FF, 'Màu BSL', group = 'Màu sắc')
 ssl_col = input.color(#F23645, 'Màu SSL', group = 'Màu sắc')
 cisd_col = input.color(#F23645, 'Màu CISD', group = 'Màu sắc')
 bb_col = input.color(color.new(#FF9800, 0), 'Màu BB', group = 'Màu sắc')
-
-// Thêm vào phần CÀI ĐẶT, sau dòng cisd_ext
+// ── Killzone
 show_asian   = input.bool(true, 'Hiển thị Asian Session',  group = 'Killzone')
 show_london  = input.bool(true, 'Hiển thị London Session', group = 'Killzone')
 show_ny_am   = input.bool(true, 'Hiển thị NY AM Session',  group = 'Killzone')
@@ -38,21 +50,109 @@ asian_col    = input.color(#2962FF, 'Màu Asian',           group = 'Killzone')
 london_col   = input.color(#F23645, 'Màu London',          group = 'Killzone')
 ny_am_col    = input.color(#089981, 'Màu NY AM',           group = 'Killzone')
 ny_lu_col    = input.color(#FDD835, 'Màu NY LU',           group = 'Killzone')
+// ── Midnight Open
+mo_enabled = input.bool(true, 'Hiển thị Midnight Open', group = 'Midnight Open')
+mo_col     = input.color(color.new(#FF6D00, 0), 'Màu Midnight Open', group = 'Midnight Open')
+// ── ORG
+org_enabled = input.bool(true, 'Hiển thị ORG', group = 'ORG')
+org_q0_col  = input.color(color.new(#2962FF, 85), 'Màu high ORG)',  group = 'ORG')
+org_q1_col  = input.color(color.new(#4CAF50, 85), 'Màu upper Quadrant)', group = 'ORG')
+org_q2_col  = input.color(color.new(#F23645, 85), 'Màu lower Quadrant)', group = 'ORG')
+org_q3_col  = input.color(color.new(#FF9800, 85), 'Màu low ORG)',group = 'ORG')
+org_line_col = input.color(color.new(#000000, 0), 'Màu line ORG',    group = 'ORG')
+// ── NDOG
+ndog_enabled = input.bool(true, 'Hiển thị NDOG', group = 'NDOG')
+ndog_col     = input.color(color.new(#FF6D00, 0), 'Màu NDOG', group = 'NDOG')
+ndog_style   = input.string('Nét liền', 'Kiểu line NDOG', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'NDOG', tooltip = 'Đổi kiểu vẽ của hai đường High và Low. Riêng đường CE (đường giữa) luôn là nét đứt mảnh, không đổi được.')
+ndog_s1 = input.bool(true, 'NDOG mới nhất', group = 'NDOG', tooltip = 'Chọn từng phiên muốn thấy, tính lùi từ cái mới nhất. Tên ô theo vị trí tương đối nên luôn đúng, không cần cập nhật. NDOG bị xoá hết mỗi đầu tuần nên thường chỉ có 3-4 cái — hai ô cuối hay không ứng với gì. Bỏ tick chỉ giấu đi, không xoá và không ảnh hưởng tính toán. Ngày cụ thể xem trên nhãn cạnh đường (vd "NDOG H 7 Aug").')
+ndog_s2 = input.bool(true, 'NDOG phiên trước', group = 'NDOG')
+ndog_s3 = input.bool(true, 'NDOG 2 phiên trước', group = 'NDOG')
+ndog_s4 = input.bool(true, 'NDOG 3 phiên trước', group = 'NDOG')
+ndog_s5 = input.bool(true, 'NDOG 4 phiên trước', group = 'NDOG')
+// ── NWOG
+nwog_enabled = input.bool(true, 'Hiển thị NWOG', group = 'NWOG')
+nwog_style   = input.string('Nét liền', 'Kiểu line NWOG', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'NWOG', tooltip = 'Đổi kiểu vẽ của hai đường High và Low. Riêng đường CE (đường giữa) luôn là nét đứt mảnh, không đổi được.')
+nwog_s1 = input.bool(true, 'NWOG tuần này', group = 'NWOG', tooltip = 'Chọn từng tuần muốn thấy. Tên ô theo vị trí tương đối nên luôn đúng: sang tuần mới, cái đang là "tuần này" tự thành "tuần trước". Script giữ tối đa 5 NWOG, cũ hơn thì xoá hẳn. Bỏ tick chỉ giấu đi cho đỡ rối — không xoá và không ảnh hưởng tính toán. Ngày cụ thể xem trên nhãn ngay cạnh đường (vd "NWOG High 2 Aug").')
+nwog_s2 = input.bool(true, 'NWOG tuần trước', group = 'NWOG')
+nwog_s3 = input.bool(true, 'NWOG 2 tuần trước', group = 'NWOG')
+nwog_s4 = input.bool(true, 'NWOG 3 tuần trước', group = 'NWOG')
+nwog_s5 = input.bool(true, 'NWOG 4 tuần trước', group = 'NWOG')
+// ── ATH
+ath_enabled = input.bool(true, 'Hiển thị ATH', group = 'ATH')
+ath_col     = input.color(color.new(#000000, 0), 'Màu ATH', group = 'ATH')
+ath_style   = input.string('Nét đứt', 'Kiểu line ATH', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'ATH')
+// ── SMT
+smt_enabled = input.bool(true, 'Hiển thị SMT', group = 'SMT')
+smt_symbol2 = input.symbol('NQ1!', 'Instrument 2', group = 'SMT')
+smt_lb = input.int(10, 'Pivot lookback SMT', group = 'SMT', minval = 1, maxval = 50)
+// ── Setup Checklist
+show_checklist = input.bool(true, 'Hiển thị Setup Checklist', group = 'Setup Checklist')
+cl_sw = input.bool(true, 'Checklist: Sweep (bất kỳ)', group = 'Setup Checklist', tooltip = 'Tick PDA nào thì Setup Checklist hiện sẵn dòng đó (⬜), theo thứ tự trong danh sách này. PDA xuất hiện trong setup hiện tại thì thành ✅. "Sweep: ... H/L" = 1 dòng cho cả hai phía, chỉ tick khi setup mở từ đúng nguồn đó. Chỉ đổi hiển thị, không đổi 2022 Model/alert.')
+cl_sw_as = input.bool(false, 'Checklist: Sweep: Asian H/L', group = 'Setup Checklist')
+cl_sw_lo = input.bool(false, 'Checklist: Sweep: London H/L', group = 'Setup Checklist')
+cl_sw_nyam = input.bool(false, 'Checklist: Sweep: NY AM H/L', group = 'Setup Checklist')
+cl_sw_nylu = input.bool(false, 'Checklist: Sweep: NY Lunch H/L', group = 'Setup Checklist')
+cl_sw_day = input.bool(false, 'Checklist: Sweep: Daily H/L', group = 'Setup Checklist')
+cl_sw_week = input.bool(false, 'Checklist: Sweep: Weekly H/L', group = 'Setup Checklist')
+cl_sw_ath = input.bool(false, 'Checklist: Sweep: ATH', group = 'Setup Checklist')
+cl_sw_minor = input.bool(false, 'Checklist: Sweep: BSL/SSL thường', group = 'Setup Checklist')
+cl_cisd = input.bool(true, 'Checklist: CISD', group = 'Setup Checklist')
+cl_bb = input.bool(true, 'Checklist: BB', group = 'Setup Checklist')
+cl_fvg = input.bool(true, 'Checklist: FVG', group = 'Setup Checklist')
+cl_ifvg = input.bool(true, 'Checklist: IFVG', group = 'Setup Checklist')
+cl_smt = input.bool(true, 'Checklist: SMT', group = 'Setup Checklist')
+cl_mss = input.bool(true, 'Checklist: MSS', group = 'Setup Checklist')
+// ── Alert Filter
+flt_sess_on  = input.bool(false, 'Chỉ báo trong phiên lọc', group = 'Alert Filter')
+flt_sess     = input.session('1800-2100', 'Phiên báo (giờ New York)', group = 'Alert Filter')
+flt_max_risk = input.float(0, 'Risk tối đa (points, 0 = tắt)', minval = 0, group = 'Alert Filter')
+// ── Alert theo Model
+al_model = input.string('2022', 'Model', options = ['2022'], group = 'Alert theo Model')
+// ── Alert theo PDA
+rcp_cisd = input.bool(false, 'Cần CISD',  group = 'Alert theo PDA', tooltip = 'Các ô trong nhóm này ghép lại thành MỘT điều kiện: tick bao nhiêu ô thì setup phải có đủ bấy nhiêu thứ mới được báo. Không tick ô nào = setup nào cũng báo.')
+rcp_bb   = input.bool(false, 'Cần BB',   group = 'Alert theo PDA')
+rcp_fvg  = input.bool(true,  'Cần FVG',  group = 'Alert theo PDA')
+rcp_ifvg = input.bool(false, 'Cần IFVG', group = 'Alert theo PDA')
+rcp_smt  = input.bool(false, 'Cần SMT',  group = 'Alert theo PDA')
+rcp_mss  = input.bool(true,  'Cần MSS',  group = 'Alert theo PDA')
+src_as    = input.bool(false, 'Sweep: Asian H/L (AS)',    group = 'Alert theo PDA', tooltip = 'Các ô "Sweep: ..." ghép kiểu HOẶC: tick nhiều ô thì setup chỉ cần khớp một trong số đó là được báo. Không tick ô nào = nhận mọi nguồn sweep. Lưu ý: mốc phiên/Daily/Weekly chỉ tính là nguồn riêng khi còn hiệu lực; sang ngày (hoặc tuần) mới mà chưa bị lấy thì nó thành liquidity thường và từ đó tính vào ô "Sweep: BSL/SSL thường".')
+src_lo    = input.bool(false, 'Sweep: London H/L (LO)',   group = 'Alert theo PDA')
+src_nyam  = input.bool(false, 'Sweep: NY AM H/L',         group = 'Alert theo PDA')
+src_nylu  = input.bool(false, 'Sweep: NY Lunch H/L',      group = 'Alert theo PDA')
+src_day   = input.bool(false, 'Sweep: Daily H/L',         group = 'Alert theo PDA')
+src_week  = input.bool(false, 'Sweep: Weekly H/L',        group = 'Alert theo PDA')
+src_ath   = input.bool(false, 'Sweep: ATH',               group = 'Alert theo PDA')
+src_minor = input.bool(false, 'Sweep: BSL/SSL thường',    group = 'Alert theo PDA')
+// ── Discord Alert
+al_on      = input.bool(true, 'Bật alert() động',           group = 'Discord Alert', tooltip = 'Bật để script tự bắn tín hiệu. Khi tạo alert trên TradingView, ở ô điều kiện chọn "Any alert() function call" là nhận được mọi tín hiệu chọn bên dưới. Link webhook dán trong bảng tạo alert, không dán ở đây.')
+al_long    = input.bool(true, 'Báo LONG',                   group = 'Discord Alert', inline = 'aldir')
+al_short   = input.bool(true, 'SHORT',                      group = 'Discord Alert', inline = 'aldir')
+al_src     = input.string('Cả hai', 'Nguồn alert', options = ['Cả hai', 'Model', 'PDA'], group = 'Discord Alert', tooltip = 'Chọn bên nào được phép bắn tín hiệu. Còn bắn lúc nào thì vẫn do hai nhóm "Alert theo Model" và "Alert theo PDA" quyết định.')
+al_json    = input.bool(true, 'Định dạng Discord (JSON)',   group = 'Discord Alert', tooltip = 'Bật nếu gửi sang Discord, vì Discord chỉ nhận tin nhắn đóng gói kiểu JSON. Tắt nếu chỉ xem thông báo trong app cho dễ đọc.')
+al_tag     = input.string('', 'Tag Discord (user/role ID)', group = 'Discord Alert', tooltip = 'Dán ID để Discord tag khi có tín hiệu. Tag một người: dán dãy số, ví dụ 123456789012345678. Tag cả nhóm: thêm dấu & phía trước, ví dụ &987654321. Bỏ trống = không tag ai.')
+al_prefix  = input.string('', 'Tiền tố message',            group = 'Discord Alert')
+al_sweep   = input.bool(true, 'Báo sweep mức phiên/Daily/Weekly', group = 'Discord Alert', tooltip = 'Bắn alert() khi giá quét Asian/London/NY AM/NY Lunch H/L hoặc Daily/Weekly H/L [old] (nến đóng). Không báo mức cũ đã chuyển thành BSL/SSL thường, không báo ATH. Không phụ thuộc ô Nguồn alert / Báo LONG / SHORT. Cần alert TradingView kiểu Any alert() function call tạo trên bản script này trở về sau.')
+discord_on = input.bool(true, 'Gửi signal cho Discord watcher', group = 'Discord Alert', tooltip = 'Đường gửi Discord thứ hai, chạy riêng và không liên quan ô alert() ở trên: chương trình watcher.js trên máy bạn đọc tín hiệu từ chart rồi tự gửi vào Discord. Tắt ô này thì watcher không còn thấy tín hiệu nào nữa.')
+int cisd_ext = 20   // ẩn khỏi Settings 31/7 — cố định 20 nến
+// 01/12/2026: MỌI line/label/gap trên chart dừng cùng một mép phải = bar_index + line_ext (= cisd_ext, 20 nến),
+// thẳng hàng BSL/SSL thường (user chốt). Không phải input ⇒ không dịch id in_N. `ext` chỉ còn là tuổi thọ FVG khi auto_ext tắt.
+int line_ext = cisd_ext
+
+// IOFED (30/11/2026): user muốn ô nằm ngay dưới IFVG ⇒ CHÈN GIỮA, dịch id in_N; đã bơm lại Settings theo tên sau deploy.
+// 1st FVG (01/12/2026): chèn ngay dưới Màu IOFED (dịch id in_N như IOFED — bơm lại theo tên nếu lệch).
+// Mohark (03/12/2026): chèn dưới Màu 1st FVG (dịch id in_N — bơm lại theo tên nếu lệch).
+
+// Thêm vào phần CÀI ĐẶT, sau dòng cisd_ext
 
 // ══════════════════════════════════════════
 // SMT SETTINGS
 // ══════════════════════════════════════════
-smt_enabled = input.bool(true, 'Hiển thị SMT', group = 'SMT')
-smt_symbol2 = input.symbol('NQ1!', 'Instrument 2', group = 'SMT')
-smt_lb = input.int(10, 'Pivot lookback SMT', group = 'SMT', minval = 1, maxval = 50)
 int mss_lb = 5      // ẩn khỏi Settings 31/7 — cố định 5 nến
 
 // Kiểu line dùng chung cho NWOG / NDOG / ATH
 ln_style(string s) =>
     s == 'Nét đứt' ? line.style_dashed : s == 'Nét chấm' ? line.style_dotted : line.style_solid
 
-nwog_enabled = input.bool(true, 'Hiển thị NWOG', group = 'NWOG')
-nwog_style   = input.string('Nét liền', 'Kiểu line NWOG', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'NWOG', tooltip = 'Đổi kiểu vẽ của hai đường High và Low. Riêng đường CE (đường giữa) luôn là nét đứt mảnh, không đổi được.')
 nwog_ls      = ln_style(nwog_style)
 // 5 ô tick chọn từng NWOG (9/8/2026). Script vốn chỉ giữ tối đa 5 NWOG gần nhất
 // nên 5 ô là phủ hết. Bỏ tick chỉ GIẤU (line/label vẫn còn trong mảng, không đụng
@@ -62,14 +162,6 @@ nwog_ls      = ln_style(nwog_style)
 // script CHẠY trên dữ liệu → không thể nhét ngày vào tên ô (đã thử compile, lỗi sai kiểu).
 // Cách gọi tương đối luôn đúng, tự "cập nhật" theo nghĩa: sang tuần mới thì cái đang là
 // 'tuần này' trở thành 'tuần trước' — không cần sửa gì.
-nwog_s1 = input.bool(true, 'NWOG tuần này', group = 'NWOG', tooltip = 'Chọn từng tuần muốn thấy. Tên ô theo vị trí tương đối nên luôn đúng: sang tuần mới, cái đang là "tuần này" tự thành "tuần trước". Script giữ tối đa 5 NWOG, cũ hơn thì xoá hẳn. Bỏ tick chỉ giấu đi cho đỡ rối — không xoá và không ảnh hưởng tính toán. Ngày cụ thể xem trên nhãn ngay cạnh đường (vd "NWOG High 2 Aug").')
-nwog_s2 = input.bool(true, 'NWOG tuần trước', group = 'NWOG')
-nwog_s3 = input.bool(true, 'NWOG 2 tuần trước', group = 'NWOG')
-nwog_s4 = input.bool(true, 'NWOG 3 tuần trước', group = 'NWOG')
-nwog_s5 = input.bool(true, 'NWOG 4 tuần trước', group = 'NWOG')
-ath_enabled = input.bool(true, 'Hiển thị ATH', group = 'ATH')
-ath_col     = input.color(color.new(#000000, 0), 'Màu ATH', group = 'ATH')
-ath_style   = input.string('Nét đứt', 'Kiểu line ATH', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'ATH')
 ath_ls      = ln_style(ath_style)
 
 // ══════════════════════════════════════════
@@ -2212,19 +2304,11 @@ if array.size(mss_lines) > 0
 // (Đặt TRƯỚC phần phát hiện FVG để NDOG của nến hiện tại được tạo xong
 //  trước khi FVG detection chạy, tránh tạo FVG trùng lên chính gap NDOG)
 // ══════════════════════════════════════════
-ndog_enabled = input.bool(true, 'Hiển thị NDOG', group = 'NDOG')
-ndog_col     = input.color(color.new(#FF6D00, 0), 'Màu NDOG', group = 'NDOG')
-ndog_style   = input.string('Nét liền', 'Kiểu line NDOG', options = ['Nét liền', 'Nét đứt', 'Nét chấm'], group = 'NDOG', tooltip = 'Đổi kiểu vẽ của hai đường High và Low. Riêng đường CE (đường giữa) luôn là nét đứt mảnh, không đổi được.')
 ndog_ls      = ln_style(ndog_style)
 // 5 ô tick chọn từng NDOG (9/8/2026) — mirror của NWOG, cũng đặt tên theo vị trí
 // tương đối (xem chú thích dài ở nhóm NWOG về việc không nhét được ngày vào tên ô).
 // NDOG bị xoá sạch mỗi đầu tuần nên thực tế thường chỉ có 3-4 cái (thứ Ba→thứ Sáu);
 // hai ô cuối sẽ không ứng với gì ở đầu tuần.
-ndog_s1 = input.bool(true, 'NDOG mới nhất', group = 'NDOG', tooltip = 'Chọn từng phiên muốn thấy, tính lùi từ cái mới nhất. Tên ô theo vị trí tương đối nên luôn đúng, không cần cập nhật. NDOG bị xoá hết mỗi đầu tuần nên thường chỉ có 3-4 cái — hai ô cuối hay không ứng với gì. Bỏ tick chỉ giấu đi, không xoá và không ảnh hưởng tính toán. Ngày cụ thể xem trên nhãn cạnh đường (vd "NDOG H 7 Aug").')
-ndog_s2 = input.bool(true, 'NDOG phiên trước', group = 'NDOG')
-ndog_s3 = input.bool(true, 'NDOG 2 phiên trước', group = 'NDOG')
-ndog_s4 = input.bool(true, 'NDOG 3 phiên trước', group = 'NDOG')
-ndog_s5 = input.bool(true, 'NDOG 4 phiên trước', group = 'NDOG')
 
 var array<line>  ndog_high_lines = array.new<line>()
 var array<line>  ndog_low_lines  = array.new<line>()
@@ -3033,14 +3117,6 @@ if barstate.islast and nwog_enabled and array.size(nwog_high_lines) > 0
 // ══════════════════════════════════════════
 // ORG + Midnight Open input
 // ══════════════════════════════════════════
-mo_enabled = input.bool(true, 'Hiển thị Midnight Open', group = 'Midnight Open')
-mo_col     = input.color(color.new(#FF6D00, 0), 'Màu Midnight Open', group = 'Midnight Open')
-org_enabled = input.bool(true, 'Hiển thị ORG', group = 'ORG')
-org_q0_col  = input.color(color.new(#2962FF, 85), 'Màu high ORG)',  group = 'ORG')
-org_q1_col  = input.color(color.new(#4CAF50, 85), 'Màu upper Quadrant)', group = 'ORG')
-org_q2_col  = input.color(color.new(#F23645, 85), 'Màu lower Quadrant)', group = 'ORG')
-org_q3_col  = input.color(color.new(#FF9800, 85), 'Màu low ORG)',group = 'ORG')
-org_line_col = input.color(color.new(#000000, 0), 'Màu line ORG',    group = 'ORG')
 
 // ══════════════════════════════════════════
 // ORG
@@ -3260,7 +3336,6 @@ if barstate.islast and mo_enabled and not na(mo_line)
 // Input khai báo CUỐI FILE (sau toàn bộ input.*() hiện có) để giữ nguyên id in_0..in_37;
 // table.clear chạy SAU khối vẽ bảng trong cùng bar → khi tắt, bảng biến mất hoàn toàn.
 // ══════════════════════════════════════════
-show_checklist = input.bool(true, 'Hiển thị Setup Checklist', group = 'Cài đặt')
 if barstate.islast and not show_checklist
     table.clear(checklist, 0, 0, 0, total_rows - 1)
 
@@ -3275,16 +3350,6 @@ if barstate.islast and not show_checklist
 // Alert chụp snapshot input lúc TẠO → nhiều config chạy song song, mỗi config 1 cặp alert.
 // Khối detect PDA (rcp_*) giữ ĐỒNG BỘ với strategy.
 // ══════════════════════════════════════════
-flt_sess_on  = input.bool(false, 'Chỉ báo trong phiên lọc', group = 'Alert Filter')
-flt_sess     = input.session('1800-2100', 'Phiên báo (giờ New York)', group = 'Alert Filter')
-flt_max_risk = input.float(0, 'Risk tối đa (points, 0 = tắt)', minval = 0, group = 'Alert Filter')
-al_model = input.string('2022', 'Model', options = ['2022'], group = 'Alert theo Model')
-rcp_cisd = input.bool(false, 'Cần CISD',  group = 'Alert theo PDA', tooltip = 'Các ô trong nhóm này ghép lại thành MỘT điều kiện: tick bao nhiêu ô thì setup phải có đủ bấy nhiêu thứ mới được báo. Không tick ô nào = setup nào cũng báo.')
-rcp_bb   = input.bool(false, 'Cần BB',   group = 'Alert theo PDA')
-rcp_fvg  = input.bool(true,  'Cần FVG',  group = 'Alert theo PDA')
-rcp_ifvg = input.bool(false, 'Cần IFVG', group = 'Alert theo PDA')
-rcp_smt  = input.bool(false, 'Cần SMT',  group = 'Alert theo PDA')
-rcp_mss  = input.bool(true,  'Cần MSS',  group = 'Alert theo PDA')
 
 bool rcp_present = false
 if cl_active and array.size(cl_pda_type) > 0
@@ -3347,29 +3412,14 @@ plot(pda_tp, 'PDA TP', display = display.none, editable = false)
 // bản chạy mỗi bar đã gây lỗi RE10110 "takes too long" khi toggle OFF.
 // Line/box vẫn TỒN TẠI để sweep-check đọc; bật lại → recalc → màu gốc phục hồi.
 // ══════════════════════════════════════════
-show_fvg  = input.bool(true, 'Hiển thị FVG',        group = 'Hiển thị PDA')
-show_ifvg = input.bool(true, 'Hiển thị IFVG',       group = 'Hiển thị PDA')
 // Tắt = FVG có IOFED vẽ như FVG thường (không nền riêng, không chữ, CE đủ dài); logic không đổi.
-show_iofed = input.bool(true, 'Hiển thị IOFED',     group = 'Hiển thị PDA')
 // Tắt = FVG có Mohark vẽ như FVG thường (giống ô IOFED).
-show_mohark = input.bool(true, 'Hiển thị Mohark',   group = 'Hiển thị PDA')
 // Tắt = ẩn box 1st FVG (nền + chữ); FVG/IFVG thường bên dưới không đổi.
-show_1st  = input.bool(true, 'Hiển thị 1st FVG',    group = 'Hiển thị PDA')
 // 04/12/2026: ô riêng cho 1st FVG Monday (chèn giữa ⇒ dịch id in_N — bơm lại theo tên).
-show_1st_mon = input.bool(true, 'Hiển thị 1st FVG Monday', group = 'Hiển thị PDA')
-show_liq  = input.bool(true, 'Hiển thị BSL/SSL',    group = 'Hiển thị PDA')
-show_cisd = input.bool(true, 'Hiển thị CISD',       group = 'Hiển thị PDA')
-show_bb   = input.bool(true, 'Hiển thị BB',         group = 'Hiển thị PDA')
-show_mss  = input.bool(true, 'Hiển thị MSS',        group = 'Hiển thị PDA')
-show_dhl  = input.bool(true, 'Hiển thị Daily H/L',  group = 'Hiển thị PDA')
-show_whl  = input.bool(true, 'Hiển thị Weekly H/L', group = 'Hiển thị PDA')
 
 // ── LỌC HIỂN THỊ — 3 ô khai báo ngay đây để nhóm Settings nằm liền dưới
 //    'Hiển thị PDA'; phần LOGIC nằm ở CUỐI FILE (phải chạy sau mọi khối
 //    pda_hide_* thì mới ghi đè được màu chúng đã đặt).
-vf_on   = input.bool(false, 'Bật lọc hiển thị', group = 'Lọc hiển thị', tooltip = 'Chỉ giấu bớt cho đỡ rối mắt, KHÔNG bỏ bớt tính toán: sweep, CISD, BB, MSS, checklist và alert vẫn chạy đầy đủ y như khi tắt ô này (khác hẳn việc hạ Look back ITH/ITL). Chỉ giấu hai thứ: gap thường và liquidity thường. IFVG, CISD, BB, MSS và các mốc phiên/Daily/Weekly/NWOG/NDOG/ATH luôn hiện.')
-vf_dist = input.float(0, 'Ẩn khi xa giá quá (điểm)', minval = 0, step = 5, group = 'Lọc hiển thị', tooltip = 'Cái nào cách giá hiện tại xa hơn số điểm này thì giấu đi. Với gap thì đo tới mép gần nhất, giá đang nằm trong gap coi như 0 điểm. Điền 0 = không dùng tiêu chí này.')
-vf_keep = input.int(0, 'Chỉ giữ N cái mới nhất', minval = 0, group = 'Lọc hiển thị', tooltip = 'Giữ lại bấy nhiêu cái mới nhất, cũ hơn thì giấu. Đếm riêng từng nhóm: gap thường một bên, liquidity thường một bên. Chỉ đếm những cái đã lọt qua ô khoảng cách ở trên. Điền 0 = không dùng tiêu chí này.')
 
 color pda_hid = color.new(color.black, 100)
 
@@ -3448,15 +3498,6 @@ if barstate.islast and not show_whl
 // ⚠️ Webhook URL KHÔNG đặt được ở đây — Pine không có quyền gửi HTTP, TradingView chỉ
 // nhận địa chỉ gửi ở dialog Create Alert. Nhóm này chỉ quyết định NỘI DUNG tin nhắn.
 // ══════════════════════════════════════════
-al_on      = input.bool(true, 'Bật alert() động',           group = 'Discord Alert', tooltip = 'Bật để script tự bắn tín hiệu. Khi tạo alert trên TradingView, ở ô điều kiện chọn "Any alert() function call" là nhận được mọi tín hiệu chọn bên dưới. Link webhook dán trong bảng tạo alert, không dán ở đây.')
-al_long    = input.bool(true, 'Báo LONG',                   group = 'Discord Alert', inline = 'aldir')
-al_short   = input.bool(true, 'SHORT',                      group = 'Discord Alert', inline = 'aldir')
-al_src     = input.string('Cả hai', 'Nguồn alert', options = ['Cả hai', 'Model', 'PDA'], group = 'Discord Alert', tooltip = 'Chọn bên nào được phép bắn tín hiệu. Còn bắn lúc nào thì vẫn do hai nhóm "Alert theo Model" và "Alert theo PDA" quyết định.')
-al_json    = input.bool(true, 'Định dạng Discord (JSON)',   group = 'Discord Alert', tooltip = 'Bật nếu gửi sang Discord, vì Discord chỉ nhận tin nhắn đóng gói kiểu JSON. Tắt nếu chỉ xem thông báo trong app cho dễ đọc.')
-al_tag     = input.string('', 'Tag Discord (user/role ID)', group = 'Discord Alert', tooltip = 'Dán ID để Discord tag khi có tín hiệu. Tag một người: dán dãy số, ví dụ 123456789012345678. Tag cả nhóm: thêm dấu & phía trước, ví dụ &987654321. Bỏ trống = không tag ai.')
-al_prefix  = input.string('', 'Tiền tố message',            group = 'Discord Alert')
-al_sweep   = input.bool(true, 'Báo sweep mức phiên/Daily/Weekly', group = 'Discord Alert', tooltip = 'Bắn alert() khi giá quét Asian/London/NY AM/NY Lunch H/L hoặc Daily/Weekly H/L [old] (nến đóng). Không báo mức cũ đã chuyển thành BSL/SSL thường, không báo ATH. Không phụ thuộc ô Nguồn alert / Báo LONG / SHORT. Cần alert TradingView kiểu Any alert() function call tạo trên bản script này trở về sau.')
-discord_on = input.bool(true, 'Gửi signal cho Discord watcher', group = 'Discord Alert', tooltip = 'Đường gửi Discord thứ hai, chạy riêng và không liên quan ô alert() ở trên: chương trình watcher.js trên máy bạn đọc tín hiệu từ chart rồi tự gửi vào Discord. Tắt ô này thì watcher không còn thấy tín hiệu nào nữa.')
 // 2 plot 'MDL SIG' / 'MDL ENTRY' nằm cạnh 'PDA SIG' ở CUỐI FILE (chuyển xuống 24/11/2026).
 // watcher.js phân giải plot theo TÊN (`t === 'MDL SIG'`) nên thứ tự plot là an toàn.
 
@@ -3469,14 +3510,6 @@ discord_on = input.bool(true, 'Gửi signal cho Discord watcher', group = 'Disco
 // Input khai báo CUỐI FILE (sau discord_on) → id in_0..57 giữ nguyên, src_* = in_58..65.
 // alertcondition phải nằm sau input nên 2 dòng 'PDA LONG/SHORT' cũng chuyển xuống đây.
 // ══════════════════════════════════════════
-src_as    = input.bool(false, 'Sweep: Asian H/L (AS)',    group = 'Alert theo PDA', tooltip = 'Các ô "Sweep: ..." ghép kiểu HOẶC: tick nhiều ô thì setup chỉ cần khớp một trong số đó là được báo. Không tick ô nào = nhận mọi nguồn sweep. Lưu ý: mốc phiên/Daily/Weekly chỉ tính là nguồn riêng khi còn hiệu lực; sang ngày (hoặc tuần) mới mà chưa bị lấy thì nó thành liquidity thường và từ đó tính vào ô "Sweep: BSL/SSL thường".')
-src_lo    = input.bool(false, 'Sweep: London H/L (LO)',   group = 'Alert theo PDA')
-src_nyam  = input.bool(false, 'Sweep: NY AM H/L',         group = 'Alert theo PDA')
-src_nylu  = input.bool(false, 'Sweep: NY Lunch H/L',      group = 'Alert theo PDA')
-src_day   = input.bool(false, 'Sweep: Daily H/L',         group = 'Alert theo PDA')
-src_week  = input.bool(false, 'Sweep: Weekly H/L',        group = 'Alert theo PDA')
-src_ath   = input.bool(false, 'Sweep: ATH',               group = 'Alert theo PDA')
-src_minor = input.bool(false, 'Sweep: BSL/SSL thường',    group = 'Alert theo PDA')
 // Ẩn 1st FVG khi tắt ô (chỉ vẽ; bật lại → recalc → màu gốc).
 if barstate.islast and not show_1st and not na(first_fvg_box)
     box.set_bgcolor(first_fvg_box, color.new(color.black, 100))
@@ -3671,21 +3704,6 @@ if barstate.islast and vf_on
 // Sweep theo nguồn: 1 dòng cho cả H/L, khớp setup_sweep_src. Chỉ hiển thị: m22/alert/strategy không đổi.
 // Input khai báo CUỐI FILE để giữ nguyên id in_0.. cũ.
 // ══════════════════════════════════════════
-cl_sw = input.bool(true, 'Checklist: Sweep (bất kỳ)', group = 'Setup Checklist', tooltip = 'Tick PDA nào thì Setup Checklist hiện sẵn dòng đó (⬜), theo thứ tự trong danh sách này. PDA xuất hiện trong setup hiện tại thì thành ✅. "Sweep: ... H/L" = 1 dòng cho cả hai phía, chỉ tick khi setup mở từ đúng nguồn đó. Chỉ đổi hiển thị, không đổi 2022 Model/alert.')
-cl_sw_as = input.bool(false, 'Checklist: Sweep: Asian H/L', group = 'Setup Checklist')
-cl_sw_lo = input.bool(false, 'Checklist: Sweep: London H/L', group = 'Setup Checklist')
-cl_sw_nyam = input.bool(false, 'Checklist: Sweep: NY AM H/L', group = 'Setup Checklist')
-cl_sw_nylu = input.bool(false, 'Checklist: Sweep: NY Lunch H/L', group = 'Setup Checklist')
-cl_sw_day = input.bool(false, 'Checklist: Sweep: Daily H/L', group = 'Setup Checklist')
-cl_sw_week = input.bool(false, 'Checklist: Sweep: Weekly H/L', group = 'Setup Checklist')
-cl_sw_ath = input.bool(false, 'Checklist: Sweep: ATH', group = 'Setup Checklist')
-cl_sw_minor = input.bool(false, 'Checklist: Sweep: BSL/SSL thường', group = 'Setup Checklist')
-cl_cisd = input.bool(true, 'Checklist: CISD', group = 'Setup Checklist')
-cl_bb = input.bool(true, 'Checklist: BB', group = 'Setup Checklist')
-cl_fvg = input.bool(true, 'Checklist: FVG', group = 'Setup Checklist')
-cl_ifvg = input.bool(true, 'Checklist: IFVG', group = 'Setup Checklist')
-cl_smt = input.bool(true, 'Checklist: SMT', group = 'Setup Checklist')
-cl_mss = input.bool(true, 'Checklist: MSS', group = 'Setup Checklist')
 
 // [chữ, màu] của 1 dòng: ✅ + mục mới nhất cùng loại (cl_show) nếu có, không thì ⬜ + tên.
 // typ = cl_pda_type (0 sweep..6 MSS); src = setup_sweep_src (-1 = mọi nguồn).
