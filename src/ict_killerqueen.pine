@@ -2732,19 +2732,14 @@ f_cl_latest_per_type() =>
                 array.push(out, i)
     out
 
-max_rows = 8  // 04/12/2026: 7 hàng PDA (mỗi loại 1 dòng: sweep/CISD/BB/FVG/IFVG/SMT/MSS) + 1 hàng model
+max_rows = 16  // 06/12/2026: tối đa 15 ô tick PDA + 1 hàng model; hàng thừa bị table.clear (không hiện)
 total_rows = 1 + max_rows
 var table checklist = table.new(position.middle_left, 1, total_rows, bgcolor = color.white, border_color = color.gray, border_width = 1, frame_color = color.gray, frame_width = 1)
 
 if barstate.islast
     table.cell(checklist, 0, 0, '  𝑺𝒆𝒕𝒖𝒑 𝑪𝒉𝒆𝒄𝒌𝒍𝒊𝒔𝒕  ', text_color = color.white, text_size = size.normal, bgcolor = color.new(#2962FF, 20))
 
-    // PDA dùng max_rows-1 hàng đầu (vẽ ở cuối file theo ô "Dòng 1..7"); hàng cuối dành cho tên model
-    // Hàng cuối: tên model nhận diện được (2022 = sweep + FVG displacement + MSS).
-    // Hiển thị theo m22_ok (không cần cl_active) — giữ tên tới khi sweep mới + CISD mới
-    // Kèm khung thời gian (user yêu cầu 16/7): 30S→30s, 1..59→Xm, 60/120/240→Xh, D/W giữ nguyên
-    string m22_tf_txt = timeframe.isseconds ? str.tostring(timeframe.multiplier) + 's' : timeframe.isminutes ? (timeframe.multiplier >= 60 and timeframe.multiplier % 60 == 0 ? str.tostring(timeframe.multiplier / 60) + 'h' : str.tostring(timeframe.multiplier) + 'm') : timeframe.period
-    table.cell(checklist, 0, total_rows - 1, m22_ok and not m22_sl_hit ? '  2022 Model (' + m22_tf_txt + ') (' + (m22_is_bull ? 'Long' : 'Short') + ')  ' : '', text_color = m22_is_bull ? color.new(#089981, 0) : color.new(#F23645, 0), text_size = size.normal, bgcolor = color.white)
+    // Hàng PDA + hàng model vẽ ở cuối file (sau các ô tick 'Checklist: ...').
 
 // ══════════════════════════════════════════
 // LẤY DỮ LIỆU INSTRUMENT 2
@@ -3676,19 +3671,26 @@ if barstate.islast and vf_on
 // Sweep theo nguồn: 1 dòng cho cả H/L, khớp setup_sweep_src. Chỉ hiển thị: m22/alert/strategy không đổi.
 // Input khai báo CUỐI FILE để giữ nguyên id in_0.. cũ.
 // ══════════════════════════════════════════
-cl_sel1 = input.string('Sweep (bất kỳ)', 'Dòng 1', options = ['Không', 'Sweep (bất kỳ)', 'Sweep: Asian H/L', 'Sweep: London H/L', 'Sweep: NY AM H/L', 'Sweep: NY Lunch H/L', 'Sweep: Daily H/L', 'Sweep: Weekly H/L', 'Sweep: ATH', 'Sweep: BSL/SSL thường', 'CISD', 'BB', 'FVG', 'IFVG', 'SMT', 'MSS'], group = 'Setup Checklist', tooltip = 'Chọn PDA cho từng dòng của Setup Checklist, theo thứ tự từ trên xuống. Dòng hiện sẵn ⬜, PDA xuất hiện trong setup hiện tại thì thành ✅. "Sweep: ... H/L" = 1 dòng cho cả hai phía, chỉ tick khi setup mở từ đúng nguồn đó. "Không" = bỏ dòng. Chỉ đổi hiển thị, không đổi 2022 Model/alert.')
-cl_sel2 = input.string('CISD', 'Dòng 2', options = ['Không', 'Sweep (bất kỳ)', 'Sweep: Asian H/L', 'Sweep: London H/L', 'Sweep: NY AM H/L', 'Sweep: NY Lunch H/L', 'Sweep: Daily H/L', 'Sweep: Weekly H/L', 'Sweep: ATH', 'Sweep: BSL/SSL thường', 'CISD', 'BB', 'FVG', 'IFVG', 'SMT', 'MSS'], group = 'Setup Checklist')
-cl_sel3 = input.string('BB', 'Dòng 3', options = ['Không', 'Sweep (bất kỳ)', 'Sweep: Asian H/L', 'Sweep: London H/L', 'Sweep: NY AM H/L', 'Sweep: NY Lunch H/L', 'Sweep: Daily H/L', 'Sweep: Weekly H/L', 'Sweep: ATH', 'Sweep: BSL/SSL thường', 'CISD', 'BB', 'FVG', 'IFVG', 'SMT', 'MSS'], group = 'Setup Checklist')
-cl_sel4 = input.string('FVG', 'Dòng 4', options = ['Không', 'Sweep (bất kỳ)', 'Sweep: Asian H/L', 'Sweep: London H/L', 'Sweep: NY AM H/L', 'Sweep: NY Lunch H/L', 'Sweep: Daily H/L', 'Sweep: Weekly H/L', 'Sweep: ATH', 'Sweep: BSL/SSL thường', 'CISD', 'BB', 'FVG', 'IFVG', 'SMT', 'MSS'], group = 'Setup Checklist')
-cl_sel5 = input.string('IFVG', 'Dòng 5', options = ['Không', 'Sweep (bất kỳ)', 'Sweep: Asian H/L', 'Sweep: London H/L', 'Sweep: NY AM H/L', 'Sweep: NY Lunch H/L', 'Sweep: Daily H/L', 'Sweep: Weekly H/L', 'Sweep: ATH', 'Sweep: BSL/SSL thường', 'CISD', 'BB', 'FVG', 'IFVG', 'SMT', 'MSS'], group = 'Setup Checklist')
-cl_sel6 = input.string('SMT', 'Dòng 6', options = ['Không', 'Sweep (bất kỳ)', 'Sweep: Asian H/L', 'Sweep: London H/L', 'Sweep: NY AM H/L', 'Sweep: NY Lunch H/L', 'Sweep: Daily H/L', 'Sweep: Weekly H/L', 'Sweep: ATH', 'Sweep: BSL/SSL thường', 'CISD', 'BB', 'FVG', 'IFVG', 'SMT', 'MSS'], group = 'Setup Checklist')
-cl_sel7 = input.string('MSS', 'Dòng 7', options = ['Không', 'Sweep (bất kỳ)', 'Sweep: Asian H/L', 'Sweep: London H/L', 'Sweep: NY AM H/L', 'Sweep: NY Lunch H/L', 'Sweep: Daily H/L', 'Sweep: Weekly H/L', 'Sweep: ATH', 'Sweep: BSL/SSL thường', 'CISD', 'BB', 'FVG', 'IFVG', 'SMT', 'MSS'], group = 'Setup Checklist')
+cl_sw = input.bool(true, 'Checklist: Sweep (bất kỳ)', group = 'Setup Checklist', tooltip = 'Tick PDA nào thì Setup Checklist hiện sẵn dòng đó (⬜), theo thứ tự trong danh sách này. PDA xuất hiện trong setup hiện tại thì thành ✅. "Sweep: ... H/L" = 1 dòng cho cả hai phía, chỉ tick khi setup mở từ đúng nguồn đó. Chỉ đổi hiển thị, không đổi 2022 Model/alert.')
+cl_sw_as = input.bool(false, 'Checklist: Sweep: Asian H/L', group = 'Setup Checklist')
+cl_sw_lo = input.bool(false, 'Checklist: Sweep: London H/L', group = 'Setup Checklist')
+cl_sw_nyam = input.bool(false, 'Checklist: Sweep: NY AM H/L', group = 'Setup Checklist')
+cl_sw_nylu = input.bool(false, 'Checklist: Sweep: NY Lunch H/L', group = 'Setup Checklist')
+cl_sw_day = input.bool(false, 'Checklist: Sweep: Daily H/L', group = 'Setup Checklist')
+cl_sw_week = input.bool(false, 'Checklist: Sweep: Weekly H/L', group = 'Setup Checklist')
+cl_sw_ath = input.bool(false, 'Checklist: Sweep: ATH', group = 'Setup Checklist')
+cl_sw_minor = input.bool(false, 'Checklist: Sweep: BSL/SSL thường', group = 'Setup Checklist')
+cl_cisd = input.bool(true, 'Checklist: CISD', group = 'Setup Checklist')
+cl_bb = input.bool(true, 'Checklist: BB', group = 'Setup Checklist')
+cl_fvg = input.bool(true, 'Checklist: FVG', group = 'Setup Checklist')
+cl_ifvg = input.bool(true, 'Checklist: IFVG', group = 'Setup Checklist')
+cl_smt = input.bool(true, 'Checklist: SMT', group = 'Setup Checklist')
+cl_mss = input.bool(true, 'Checklist: MSS', group = 'Setup Checklist')
 
 // [chữ, màu] của 1 dòng: ✅ + mục mới nhất cùng loại (cl_show) nếu có, không thì ⬜ + tên.
-f_cl_slot(string sel, array<int> show) =>
-    int typ = sel == 'CISD' ? 1 : sel == 'BB' ? 2 : sel == 'FVG' ? 3 : sel == 'IFVG' ? 4 : sel == 'SMT' ? 5 : sel == 'MSS' ? 6 : 0
-    int src = sel == 'Sweep: BSL/SSL thường' ? 0 : sel == 'Sweep: Asian H/L' ? 1 : sel == 'Sweep: London H/L' ? 2 : sel == 'Sweep: NY AM H/L' ? 3 : sel == 'Sweep: NY Lunch H/L' ? 4 : sel == 'Sweep: Daily H/L' ? 5 : sel == 'Sweep: Weekly H/L' ? 6 : sel == 'Sweep: ATH' ? 7 : -1
-    string t = '⬜ ' + sel
+// typ = cl_pda_type (0 sweep..6 MSS); src = setup_sweep_src (-1 = mọi nguồn).
+f_cl_slot(string name, int typ, int src, array<int> show) =>
+    string t = '⬜ ' + name
     color c = color.gray
     for k in show
         if array.get(cl_pda_type, k) == typ and (typ != 0 or src < 0 or src == setup_sweep_src)
@@ -3696,14 +3698,25 @@ f_cl_slot(string sel, array<int> show) =>
             c := array.get(cl_colors, k)
     [t, c]
 
-if barstate.islast and show_checklist
+// Thân script sát giới hạn độ dài của Pine ⇒ khối vẽ phải nằm trong hàm.
+f_cl_draw() =>
     cl_show = f_cl_latest_per_type()
+    on  = array.from(cl_sw, cl_sw_as, cl_sw_lo, cl_sw_nyam, cl_sw_nylu, cl_sw_day, cl_sw_week, cl_sw_ath, cl_sw_minor, cl_cisd, cl_bb, cl_fvg, cl_ifvg, cl_smt, cl_mss)
+    nm  = array.from('Sweep', 'Sweep Asian H/L', 'Sweep London H/L', 'Sweep NY AM H/L', 'Sweep NY Lunch H/L', 'Sweep Daily H/L', 'Sweep Weekly H/L', 'Sweep ATH', 'Sweep BSL/SSL', 'CISD', 'BB', 'FVG', 'IFVG', 'SMT', 'MSS')
+    typ = array.from(0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6)
+    src = array.from(-1, 1, 2, 3, 4, 5, 6, 7, 0, -1, -1, -1, -1, -1, -1)
     int r = 1
-    for sel in array.from(cl_sel1, cl_sel2, cl_sel3, cl_sel4, cl_sel5, cl_sel6, cl_sel7)
-        if sel != 'Không'
-            [t, c] = f_cl_slot(sel, cl_show)
-            table.cell(checklist, 0, r, '  ' + t + '  ', text_color = c, text_size = size.normal, bgcolor = color.white)
+    for i = 0 to array.size(on) - 1
+        if array.get(on, i)
+            [t, c] = f_cl_slot(array.get(nm, i), array.get(typ, i), array.get(src, i), cl_show)
+            table.cell(checklist, 0, r, ' ' + t + '  ', text_color = c, text_size = size.normal, text_halign = text.align_left, bgcolor = color.white)
             r += 1
-    while r < total_rows - 1
-        table.cell(checklist, 0, r, '', text_color = color.white, text_size = size.normal, bgcolor = color.white)
-        r += 1
+    // Hàng model ngay dưới dòng PDA cuối (2022 = sweep + FVG displacement + MSS; ẩn khi chạm SL).
+    // Khung thời gian (user 16/7): 30S→30s, 1..59→Xm, 60/120/240→Xh, D/W giữ nguyên.
+    string m22_tf_txt = timeframe.isseconds ? str.tostring(timeframe.multiplier) + 's' : timeframe.isminutes ? (timeframe.multiplier >= 60 and timeframe.multiplier % 60 == 0 ? str.tostring(timeframe.multiplier / 60) + 'h' : str.tostring(timeframe.multiplier) + 'm') : timeframe.period
+    table.cell(checklist, 0, r, m22_ok and not m22_sl_hit ? ' 2022 Model (' + m22_tf_txt + ') (' + (m22_is_bull ? 'Long' : 'Short') + ')  ' : '', text_color = m22_is_bull ? color.new(#089981, 0) : color.new(#F23645, 0), text_size = size.normal, text_halign = text.align_left, bgcolor = color.white)
+    if r < total_rows - 1
+        table.clear(checklist, 0, r + 1, 0, total_rows - 1)
+
+if barstate.islast and show_checklist
+    f_cl_draw()
