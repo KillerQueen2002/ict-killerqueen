@@ -13,7 +13,7 @@ min_gap = input.float(10.0, 'Kích thước gap tối thiểu (point/pip)', minv
 pivot_lb = input.int(30, 'Look back ITH/ITL (nến)', minval = 1, maxval = 100, group = 'Cài đặt chung')
 show_ce = input.bool(true, 'Hiển thị CE', group = 'Cài đặt chung')
 show_swept = input.bool(true, 'Hiển thị line đã bị sweep', group = 'Cài đặt chung')
-pts_qty = input.int(0, 'Số hợp đồng cho thước đo pts', minval = 0, group = 'Cài đặt chung', tooltip = 'Thước đo pts bên phải nến (sweep → giá hiện tại) tự tính ra tiền: số điểm × số hợp đồng × giá trị 1 điểm của mã đang mở (MNQ $2, NQ $20, MES $5, ES $50). Vd 2 MNQ, 10 pts ⇒ 10 pts - $40. Điền 0 = chỉ hiện điểm như cũ.')
+pts_qty = input.int(0, 'Số hợp đồng cho thước đo pts', minval = 0, group = 'Cài đặt chung', tooltip = 'Thước đo pts bên phải nến (sweep → giá hiện tại) tự tính ra tiền: số điểm × số hợp đồng × giá trị 1 điểm của mã đang mở (MNQ $2, NQ $20, MES $5, ES $50). Vd 2 MNQ, 10 pts ⇒ 10 pts - 2 MNQ - $40. Điền 0 = chỉ hiện điểm như cũ.')
 // ── Hiển thị PDA
 show_fvg  = input.bool(true, 'Hiển thị FVG',        group = 'Hiển thị PDA')
 show_ifvg = input.bool(true, 'Hiển thị IFVG',       group = 'Hiển thị PDA')
@@ -2736,7 +2736,7 @@ float m22_alert_tp  = not na(m22_alert_sl) ? cf_close + (m22_is_bull ? 2 : -2) *
 // Chữ thước đo: điểm, kèm tiền khi có số hợp đồng (syminfo.pointvalue = $ mỗi điểm của 1 hợp đồng)
 f_pts_txt(float p) =>
     string t = str.tostring(math.round(p / px_unit)) + px_unit_txt
-    pts_qty > 0 ? t + ' - $' + str.tostring(p * pts_qty * syminfo.pointvalue, '#,##0') : t
+    pts_qty > 0 ? t + ' - ' + str.tostring(pts_qty) + ' ' + syminfo.root + ' - $' + str.tostring(p * pts_qty * syminfo.pointvalue, '#,##0') : t
 
 if not na(sweep_ref_price)
     // Update extreme liên tục cho đến khi lock
