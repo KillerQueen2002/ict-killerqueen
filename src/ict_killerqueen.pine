@@ -28,9 +28,9 @@ show_mss  = input.bool(true, 'Hiển thị MSS',        group = 'Hiển thị PD
 show_dhl  = input.bool(true, 'Hiển thị Daily H/L',  group = 'Hiển thị PDA')
 show_whl  = input.bool(true, 'Hiển thị Weekly H/L', group = 'Hiển thị PDA')
 // ── Lọc hiển thị
-vf_on   = input.bool(false, 'Bật lọc hiển thị', group = 'Lọc hiển thị', tooltip = 'Chỉ giấu bớt cho đỡ rối mắt, KHÔNG bỏ bớt tính toán: sweep, CISD, BB, MSS, checklist và alert vẫn chạy đầy đủ y như khi tắt ô này (khác hẳn việc hạ Look back ITH/ITL). Chỉ giấu: gap thường, liquidity thường, CISD và BB. IFVG, MSS và các mốc phiên/Daily/Weekly/NWOG/NDOG/ATH luôn hiện.')
+vf_on   = input.bool(false, 'Bật lọc hiển thị', group = 'Lọc hiển thị', tooltip = 'Chỉ giấu bớt cho đỡ rối mắt, KHÔNG bỏ bớt tính toán: sweep, CISD, BB, MSS, checklist và alert vẫn chạy đầy đủ y như khi tắt ô này (khác hẳn việc hạ Look back ITH/ITL). Chỉ giấu: gap thường, liquidity thường, CISD, BB và MSS. IFVG và các mốc phiên/Daily/Weekly/NWOG/NDOG/ATH luôn hiện.')
 vf_dist = input.float(0, 'Ẩn khi xa giá quá (điểm)', minval = 0, step = 5, group = 'Lọc hiển thị', tooltip = 'Cái nào cách giá hiện tại xa hơn số điểm này thì giấu đi. Với gap thì đo tới mép gần nhất, giá đang nằm trong gap coi như 0 điểm. Điền 0 = không dùng tiêu chí này.')
-vf_keep = input.int(0, 'Chỉ giữ N cái mới nhất', minval = 0, group = 'Lọc hiển thị', tooltip = 'Giữ lại bấy nhiêu cái mới nhất, cũ hơn thì giấu. Đếm riêng từng nhóm: gap thường, liquidity thường, CISD, BB. Chỉ đếm những cái đã lọt qua ô khoảng cách ở trên. Điền 0 = không dùng tiêu chí này.')
+vf_keep = input.int(0, 'Chỉ giữ N cái mới nhất', minval = 0, group = 'Lọc hiển thị', tooltip = 'Giữ lại bấy nhiêu cái mới nhất, cũ hơn thì giấu. Đếm riêng từng nhóm: gap thường, liquidity thường, CISD, BB, MSS. Chỉ đếm những cái đã lọt qua ô khoảng cách ở trên. Điền 0 = không dùng tiêu chí này.')
 // ── Màu sắc
 fvg_bull_col = input.color(color.new(#4CAF50, 75), 'Màu FVG tăng', group = 'Màu sắc')
 fvg_bear_col = input.color(color.new(#F23645, 75), 'Màu FVG giảm', group = 'Màu sắc')
@@ -3574,7 +3574,7 @@ if al_on and al_use_pda and pda_src_ok and al_short and not pda_bull
 //   · gap thường  = FVG chưa bị chạm (IFVG, tức gap đã bị chạm 1 lần, KHÔNG lọc)
 //   · liquidity thường = MỌI line trong mảng liq — BSL/SSL từ swing pivot VÀ level
 //     adopt từ phiên/Daily/Weekly đã hết hạn (từ 8/8/2026 chúng cũng mang liq_src 0)
-// Từ 10/12/2026 áp thêm cho CISD · BB. KHÔNG áp cho: IFVG · MSS · mốc phiên ĐANG hiệu lực (AS/LO/NYAM/NYLU) ·
+// Từ 10/12/2026 áp thêm cho CISD · BB · MSS. KHÔNG áp cho: IFVG · mốc phiên ĐANG hiệu lực (AS/LO/NYAM/NYLU) ·
 // Daily/Weekly H-L · NWOG/NDOG · ATH · Midnight Open — tất cả luôn hiện theo toggle
 // sẵn có. Nhờ đổi này, mức phiên cũ trôi xa giá không còn đọng lại hàng trăm line.
 // Vì chỉ đổi màu nên giá quay lại gần là line/box TỰ HIỆN LẠI.
@@ -3588,7 +3588,7 @@ vf_near_box(float _top, float _bot) =>
     float _d = close > _top ? close - _top : close < _bot ? _bot - close : 0.0
     vf_dist <= 0 or _d <= vf_dist * px_unit
 
-// Lọc 1 nhóm line+label (CISD, BB): xa giá quá hoặc ngoài N cái mới nhất ⇒ đổi màu trong suốt
+// Lọc 1 nhóm line+label (CISD, BB, MSS): xa giá quá hoặc ngoài N cái mới nhất ⇒ đổi màu trong suốt
 vf_lines(array<line> _ls, array<label> _lbs, bool _show, color _lc, color _tc) =>
     int _cnt = 0
     if array.size(_ls) > 0
@@ -3648,9 +3648,10 @@ if barstate.islast
 if barstate.islast and vf_on
     int _cnt = 0
 
-    // CISD · BB: lọc lại từ 10/12/2026 theo yêu cầu user (đếm riêng từng nhóm). MSS vẫn không lọc.
+    // CISD · BB · MSS: lọc lại từ 10/12/2026 theo yêu cầu user (đếm riêng từng nhóm).
     vf_lines(cisd_lines, cisd_labels, show_cisd, cisd_col, color.rgb(0, 0, 0))
     vf_lines(bb_lines, bb_labels, show_bb, bb_col, bb_col)
+    vf_lines(mss_lines, mss_labels, show_mss, color.red, color.rgb(0, 0, 0))
 
     // ── GAP THƯỜNG (FVG) — chỉ duyệt các FVG còn sống (`fvg_open`).
     //    IFVG (gap đã bị chạm 1 lần) bỏ qua bộ lọc, luôn hiện.
